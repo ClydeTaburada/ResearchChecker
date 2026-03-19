@@ -1,0 +1,452 @@
+[
+  {
+    "title": "Web-Based Student Enrollment System",
+    "objectives": "To design and develop an online enrollment platform that automates student registration, subject loading, and record management for academic institutions.",
+    "scope": "The system covers student registration, subject enrollment, section assignment, and enrollment status monitoring for undergraduate students.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Online Enrollment System with Automated Subject Loading",
+    "objectives": "To create an automated web-based enrollment system that reduces manual workload and errors in subject registration and scheduling.",
+    "scope": "Covers undergraduate enrollment processes including subject loading, prerequisite checking, and schedule conflict detection.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Machine Learning-Based Student Performance Prediction System",
+    "objectives": "To develop a machine learning model that predicts student academic performance based on historical grades, attendance, and behavioral data.",
+    "scope": "The system analyzes undergraduate student data from the past five years to predict GPA trends and identify at-risk students.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "AI-Powered Chatbot for Academic Advising",
+    "objectives": "To build an AI-driven chatbot capable of answering student queries related to curriculum, course prerequisites, and graduation requirements.",
+    "scope": "Covers advising for undergraduate students, focusing on curriculum navigation and academic planning using natural language processing.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Blockchain-Based Academic Records Management System",
+    "objectives": "To implement a blockchain-based system for secure and tamper-proof storage and verification of academic records and transcripts.",
+    "scope": "Covers issuance, storage, and verification of digital academic credentials for graduates of the institution.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Face Recognition Attendance Monitoring System",
+    "objectives": "To develop a face recognition system for automated attendance tracking in classrooms, reducing manual recording errors.",
+    "scope": "Applies to classroom attendance monitoring for undergraduate courses using real-time facial detection via IP cameras.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Deep Learning-Based Plant Disease Detection Application",
+    "objectives": "To create a mobile application using deep learning to identify and classify plant diseases from leaf images in real-time.",
+    "scope": "Focused on common agricultural crops in the region; detection performed on images captured via mobile phone cameras.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Sentiment Analysis System for Student Feedback",
+    "objectives": "To design an NLP-based sentiment analysis tool that evaluates student feedback on faculty performance and course quality.",
+    "scope": "Analyzes textual feedback collected from end-of-semester surveys submitted by undergraduate students.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Automated Grading System Using NLP",
+    "objectives": "To develop an automated essay grading platform that uses NLP to evaluate and score student written responses.",
+    "scope": "Covers essay-type examination grading for general education subjects at the undergraduate level.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Real-Time Traffic Monitoring System Using Computer Vision",
+    "objectives": "To create a computer vision system that monitors vehicular traffic flow and detects congestion in real-time.",
+    "scope": "Deployed on major road intersections within the city using CCTV feeds, covering peak-hour traffic analysis.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "IoT-Based Smart Library Management System",
+    "objectives": "To develop a smart library system integrating IoT sensors for automated book tracking, occupancy monitoring, and borrowing management.",
+    "scope": "Covers library inventory, borrowing workflows, seat occupancy, and environmental monitoring for university libraries.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Network Intrusion Detection System Using Machine Learning",
+    "objectives": "To design a machine learning-based intrusion detection system capable of identifying and classifying malicious network traffic in real time.",
+    "scope": "Focuses on university campus LAN traffic analysis; covers classification of common attack vectors including DDoS and port scanning.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Cloud-Based Document Management System",
+    "objectives": "To build a cloud-hosted document management platform that enables secure storage, version control, and collaborative editing of organizational documents.",
+    "scope": "Designed for administrative departments; covers document creation, storage, retrieval, and audit trail logging.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Mobile App for Campus Navigation Using Augmented Reality",
+    "objectives": "To develop an AR-powered mobile application for real-time indoor and outdoor navigation across a university campus.",
+    "scope": "Covers navigation within campus buildings, outdoor pathways, and event venue directions for students and visitors.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "E-Voting System with Multi-Factor Authentication",
+    "objectives": "To design a secure electronic voting system for student council elections using multi-factor authentication and end-to-end encryption.",
+    "scope": "Limited to intra-campus student elections; covers voter registration, vote casting, and real-time result tabulation.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Online Examination System with Proctoring Features",
+    "objectives": "To build an online examination platform with AI-powered proctoring to detect cheating behaviors during remote assessments.",
+    "scope": "Covers undergraduate remote examinations, supporting multiple-choice, true/false, and short-answer question formats.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Smart Parking Management System Using IoT",
+    "objectives": "To develop an IoT-based smart parking system that monitors parking slot availability and guides drivers using a mobile app.",
+    "scope": "Covers university parking lots; integrates ultrasonic sensors, a central server, and a user-facing mobile application.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Inventory Management System for University Supplies",
+    "objectives": "To automate inventory tracking, procurement requests, and stock monitoring for university supply rooms.",
+    "scope": "Covers all supply rooms across the university campus, supporting real-time stock updates and low-stock alerts.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Hospital Patient Records Management System",
+    "objectives": "To develop a digital patient records management system that centralizes medical history, diagnoses, prescriptions, and lab results.",
+    "scope": "Covers inpatient and outpatient records for a community hospital; includes data privacy compliance features.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "E-Commerce Platform for Local Farmers",
+    "objectives": "To create an online marketplace connecting local farmers with consumers, supporting product listing, orders, and digital payment.",
+    "scope": "Targets farmers within the province; covers product catalog management, order processing, and buyer-seller messaging.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Human Resource Information System for SMEs",
+    "objectives": "To design an HR information system for small and medium enterprises supporting payroll, leave management, and employee records.",
+    "scope": "Covers employee onboarding, attendance tracking, leave filing, and payroll computation for SMEs with up to 500 employees.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Online Barangay Document Request System",
+    "objectives": "To develop a web-based system for processing and releasing barangay clearances and other community documents online.",
+    "scope": "Covers document requests including barangay clearance, indigency certificate, and residency certificate for community residents.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Supply Chain Management System for Retail Businesses",
+    "objectives": "To create an integrated supply chain management system that tracks inventory, supplier orders, and delivery logistics for retail stores.",
+    "scope": "Covers procurement, stock tracking, supplier management, and delivery monitoring for small to medium retail businesses.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "AI-Based Medical Diagnosis Support System",
+    "objectives": "To develop an AI-driven clinical decision support system that assists doctors in diagnosing diseases based on patient symptoms and lab results.",
+    "scope": "Focuses on common communicable diseases; utilizes structured clinical data and machine learning classification algorithms.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Predictive Analytics for Student Dropout Prevention",
+    "objectives": "To design a predictive analytics system that identifies students at risk of dropping out using academic, financial, and behavioral indicators.",
+    "scope": "Analyzes undergraduate student data over five enrollment periods to generate early warning indicators for academic advisors.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Automated Research Paper Similarity Detection System",
+    "objectives": "To build an NLP-based system that detects textual similarity in academic research papers to identify plagiarism and redundant studies.",
+    "scope": "Covers research papers submitted to the university repository; uses TF-IDF and cosine similarity for comparison.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Natural Language Processing Framework for Thesis Topic Evaluation",
+    "objectives": "To develop an NLP framework that evaluates thesis topics for novelty, scope overlap, and similarity against existing academic works.",
+    "scope": "Covers undergraduate thesis proposals submitted to computer science departments; uses sentence embeddings for semantic analysis.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Smart Home Automation System Using Raspberry Pi",
+    "objectives": "To build a low-cost smart home automation system using Raspberry Pi to control lighting, fans, and security cameras remotely.",
+    "scope": "Designed for residential homes; covers remote device control, motion detection, and energy consumption monitoring via a mobile app.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Cybersecurity Awareness Training Platform for Employees",
+    "objectives": "To design an interactive e-learning platform providing cybersecurity awareness training modules for organizational employees.",
+    "scope": "Covers phishing awareness, password security, data privacy, and social engineering defense for office-based employees.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Digital Archiving System for Government Records",
+    "objectives": "To develop a digital archiving solution for government offices to convert, store, and retrieve paper-based records efficiently.",
+    "scope": "Covers municipal government records including ordinances, resolutions, and financial documents from the past 20 years.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Web-Based Thesis Monitoring and Tracking System",
+    "objectives": "To create a web-based system that monitors the progress of student thesis projects, facilitating adviser-student communication and milestone tracking.",
+    "scope": "Covers thesis proposals, chapter submissions, adviser feedback, and defense scheduling for undergraduate researchers.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Automated Payroll System with Biometric Integration",
+    "objectives": "To develop a payroll system that integrates biometric attendance data to automatically compute employee salaries, deductions, and overtime.",
+    "scope": "Covers regular, part-time, and contractual employees; integrates with fingerprint-based biometric terminals for attendance capture.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "AI-Driven Recommendation System for Academic Course Selection",
+    "objectives": "To design a recommendation system that suggests appropriate courses and electives for students based on their academic history and career goals.",
+    "scope": "Covers undergraduate course selection for students in their second year and above, utilizing collaborative filtering algorithms.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Object Detection System for Traffic Violation Monitoring",
+    "objectives": "To develop an object detection system that identifies traffic violations such as running red lights and illegal parking from surveillance footage.",
+    "scope": "Deployed on selected intersections; covers detection of common traffic violations using YOLO-based deep learning models.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Federated Learning Framework for Privacy-Preserving Data Analysis",
+    "objectives": "To implement a federated learning framework that enables collaborative model training across distributed datasets without sharing raw data.",
+    "scope": "Applied to healthcare datasets across three simulated hospital nodes; covers model aggregation and differential privacy techniques.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Mobile-Based Crop Monitoring System for Smart Agriculture",
+    "objectives": "To develop a mobile application integrated with soil sensors and weather APIs to assist farmers in real-time crop health monitoring.",
+    "scope": "Targets rice and corn farmers; covers soil moisture analysis, temperature monitoring, and automated irrigation alerts.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Geographic Information System for Disaster Risk Mapping",
+    "objectives": "To build a GIS-based application for mapping disaster-prone areas and visualizing risk levels for municipal disaster risk reduction planning.",
+    "scope": "Covers flood, landslide, and earthquake risk zones within a province using historical geospatial and climate data.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Student Learning Management System with Adaptive Content",
+    "objectives": "To develop an LMS that adapts learning content delivery based on individual student learning pace and performance metrics.",
+    "scope": "Covers undergraduate general education courses; adaptation mechanism uses rule-based logic tied to quiz performance.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Financial Management System for Cooperatives",
+    "objectives": "To design a financial management system tailored for agricultural and consumer cooperatives supporting loan management, savings tracking, and dividends.",
+    "scope": "Covers member savings, loan applications, dividend computation, and financial reporting for cooperatives with up to 1,000 members.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Hotel Reservation and Property Management System",
+    "objectives": "To develop an integrated hotel management system covering online reservations, room assignment, billing, and housekeeping workflows.",
+    "scope": "Designed for boutique hotels with up to 100 rooms; covers front desk operations, online booking portal, and billing module.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Web-Based Blood Bank Management System",
+    "objectives": "To create a web application for managing blood bank inventory, donor registration, blood request processing, and cross-matching workflows.",
+    "scope": "Covers operations of a regional hospital blood bank including donor database management and blood type compatibility checks.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "AI-Based Sign Language Recognition System",
+    "objectives": "To develop a deep learning system that recognizes Filipino Sign Language gestures from video input and translates them to text in real-time.",
+    "scope": "Covers a vocabulary of 100 FSL hand signs; recognition performed via webcam input using convolutional neural networks.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Automated Question Generation System Using GPT",
+    "objectives": "To build an NLP pipeline that automatically generates examination questions from academic text passages using a large language model.",
+    "scope": "Covers reading comprehension and factual question generation from university textbook passages across general education subjects.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Secure Online Voting System for National Elections",
+    "objectives": "To design a cryptographically secure online voting system supporting large-scale national elections with auditability and anonymity guarantees.",
+    "scope": "Covers voter authentication, encrypted ballot casting, real-time tabulation, and post-election audit for simulated national elections.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "IoT-Based Health Monitoring Wearable Integration Platform",
+    "objectives": "To develop a platform that collects and analyzes health data from IoT wearable devices, providing real-time alerts for abnormal vital signs.",
+    "scope": "Covers integration with smartwatches and fitness bands; monitors heart rate, SpO2, and step count for elderly users.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Enterprise Resource Planning System for Educational Institutions",
+    "objectives": "To design an ERP system integrating student information, finance, HR, and inventory modules for holistic institutional management.",
+    "scope": "Covers academic and administrative workflows of higher education institutions with up to 10,000 students.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Point-of-Sale System for Small Retail Businesses",
+    "objectives": "To develop a lightweight POS system with inventory management, sales reporting, and receipt generation for small retail stores.",
+    "scope": "Designed for sari-sari stores and small supermarkets; covers barcode scanning, product management, and daily sales summaries.",
+    "year": 2024,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "AI-Powered Resume Screening System for HR Departments",
+    "objectives": "To build an AI-based resume screening tool that ranks job applicants based on qualifications, experience, and job description alignment.",
+    "scope": "Covers screening of applicant resumes for entry-level and mid-level positions; uses NLP and keyword matching for ranking.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Computer Science"
+  },
+  {
+    "title": "Drone-Based Aerial Survey System for Land Use Mapping",
+    "objectives": "To develop a drone-assisted aerial survey system for generating accurate land use maps and detecting illegal land conversion.",
+    "scope": "Covers agricultural and residential zones within a municipality; integrates drone imagery with GIS software for automated mapping.",
+    "year": 2025,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  },
+  {
+    "title": "Telemedicine Platform for Remote Patient Consultations",
+    "objectives": "To design a telemedicine web application enabling remote doctor-patient consultations, prescription issuance, and medical record sharing.",
+    "scope": "Covers primary care consultations for patients in rural areas; supports video conferencing, chat, and digital prescription management.",
+    "year": 2026,
+    "status": "Approved",
+    "department": "CICT – College of Information and Communications Technology",
+    "program": "Bachelor of Science in Information Technology"
+  }
+]

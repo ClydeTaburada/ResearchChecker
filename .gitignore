@@ -1,0 +1,13 @@
+# Windows reserved device name (cannot be indexed by git)
+nul
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# VS Code
+.vscode/

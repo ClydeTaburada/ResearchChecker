@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Analysis Results</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+    </a>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      {% if user %}
+        <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+          {% if user.role == 'admin' %}
+            <i class="bi bi-shield-fill-check text-danger me-1"></i>
+          {% elif user.role == 'dept_admin' %}
+            <i class="bi bi-shield-fill text-warning me-1"></i>
+          {% elif user.role == 'panelist' %}
+              <i class="bi bi-person-workspace text-primary me-1"></i>
+          {% else %}
+            <i class="bi bi-mortarboard-fill text-success me-1"></i>
+          {% endif %}
+          {{ user.role.title() }} – {{ user.username }}
+        </span>
+        {% if user.role in ('admin', 'dept_admin') %}
+        <a href="{{ url_for('admin') }}" class="btn btn-accent btn-sm fw-semibold">
+          <i class="bi bi-gear-fill me-1"></i>Admin Panel
+        </a>
+        {% endif %}
+        <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-box-arrow-right me-1"></i>Logout
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Back Button -->
+  <div class="mb-3">
+    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>New Analysis
+    </a>
+  </div>
+
+  <!-- Proposed Research Summary -->
+  <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+      <h5 class="mb-0"><i class="bi bi-file-earmark-text-fill me-2"></i>Proposed Research</h5>
+    </div>
+    <div class="card-body p-4">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="text-muted small text-uppercase fw-semibold">Title</label>
+          <p class="mb-0 fs-5 fw-semibold">{{ result.query.title }}</p>
+        </div>
+        {% if result.query.objectives %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Objectives</label>
+          <p class="mb-0 text-secondary">{{ result.query.objectives }}</p>
+        </div>
+        {% endif %}
+        {% if result.query.scope %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Scope</label>
+          <p class="mb-0 text-secondary">{{ result.query.scope }}</p>
+        </div>
+        {% endif %}
+        {% if department %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Department Searched</label>
+          <p class="mb-0"><span class="badge bg-primary">{{ department }}</span>
+          {% if program %}<span class="badge bg-info text-dark ms-1">{{ program }}</span>{% endif %}
+          </p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Overall Verdict Banner -->
+  <div class="alert alert-{{ result.overall.color }} rounded-4 shadow-sm py-4 px-4 mb-4 d-flex align-items-center gap-3 overall-verdict">
+    <div class="verdict-icon-lg">{{ result.overall.icon }}</div>
+    <div>
+      <h4 class="mb-1 fw-bold">{{ result.overall.message }}</h4>
+      <p class="mb-0 opacity-75 small">
+        Based on comparison against
+        <strong>{{ result.results | length }}</strong> existing research entries.
+      </p>
+    </div>
+  </div>
+
+  <!-- Title Revision Recommendations -->
+  {% if result.title_recommendations %}
+  <div class="card border-warning border-opacity-50 rounded-4 shadow-sm mb-4">
+    <div class="card-header bg-warning bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-pencil-square fs-5 text-warning"></i>
+      <h6 class="mb-0 fw-semibold text-warning">Title Revision Recommendations</h6>
+      <span class="badge bg-warning text-dark ms-auto">{{ result.title_recommendations | length }} suggestions</span>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="text-muted small mb-3">
+        <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
+        Your proposed title shows high similarity with existing research. Here are <strong>5 alternative title suggestions</strong>
+        — aligned with the <strong>STI WNU Research Agenda</strong> — ready to use or adapt:
+      </p>
+      <ol class="mb-0 ps-3">
+        {% for rec in result.title_recommendations %}
+        <li class="mb-3">
+          <div class="p-3 rounded-3 border border-warning border-opacity-25" style="background: rgba(255,193,7,0.05);">
+            <p class="mb-1 fw-semibold text-dark fst-italic">"{{ rec.title }}"</p>
+            <p class="mb-0 text-muted small"><i class="bi bi-info-circle me-1 text-warning"></i>{{ rec.reason }}</p>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Agenda Alignment -->
+  {% if result.agenda_alignment %}
+  <div class="card border-success border-opacity-25 rounded-4 shadow-sm mb-4">
+    <div class="card-header bg-success bg-opacity-10 rounded-top-4 py-3 px-4">
+      <h6 class="mb-0 text-success fw-semibold"><i class="bi bi-award-fill me-2"></i>STI WNU Research Agenda Alignment</h6>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="mb-1">{{ result.agenda_alignment.message }}</p>
+      <div class="d-flex flex-wrap gap-1 mt-2">
+        {% for kw in result.agenda_alignment.matched_keywords %}
+          <span class="badge bg-success bg-opacity-75">{{ kw }}</span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Suggestions -->
+  {% if result.suggestions %}
+  <div class="card border-info border-opacity-25 rounded-4 shadow-sm mb-4">
+    <div class="card-header bg-info bg-opacity-10 rounded-top-4 py-3 px-4">
+      <h6 class="mb-0 text-info fw-semibold"><i class="bi bi-lightbulb-fill me-2"></i>Smart Suggestions</h6>
+    </div>
+    <div class="card-body px-4 py-3">
+      <ul class="mb-0">
+        {% for suggestion in result.suggestions %}
+          <li class="text-secondary">{{ suggestion }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Results Count & Filter -->
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h5 class="mb-0 fw-semibold">
+      <i class="bi bi-table me-2 text-primary"></i>Similarity Results
+      <span class="badge bg-primary ms-1">{{ result.results | length }}</span>
+    </h5>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-danger filter-btn active" data-filter="all">All</button>
+      <button class="btn btn-sm btn-outline-danger filter-btn" data-filter="danger">❌ Duplicate</button>
+      <button class="btn btn-sm btn-outline-warning filter-btn" data-filter="warning">⚠️ Similar</button>
+      <button class="btn btn-sm btn-outline-success filter-btn" data-filter="success">✅ Acceptable</button>
+    </div>
+  </div>
+
+  <!-- Results Table -->
+  {% if result.results %}
+  <div class="card border-0 shadow-sm rounded-4 mb-5">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="resultsTable">
+        <thead class="table-dark">
+          <tr>
+            <th width="40">#</th>
+            <th>Research Title</th>
+            <th width="80">Year</th>
+            <th width="120">Department</th>
+            <th width="140">Program</th>
+            <th width="110">Status</th>
+            <th width="140">Similarity</th>
+            <th width="130">Verdict</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in result.results %}
+          <tr class="result-row" data-color="{{ item.color }}">
+            <td class="text-muted">{{ loop.index }}</td>
+            <td>
+              <span class="fw-semibold">{{ item.title }}</span>
+              {% if item.objectives %}
+              <div class="mt-1">
+                <small class="text-muted">
+                  <i class="bi bi-list-check me-1"></i>
+                  {{ item.objectives[:100] }}{% if item.objectives|length > 100 %}…{% endif %}
+                </small>
+              </div>
+              {% endif %}
+            </td>
+            <td><span class="badge bg-secondary">{{ item.year }}</span></td>
+            <td><span class="badge bg-primary bg-opacity-75">{{ (item.department_name or '—').split(' – ')[0] }}</span></td>
+            <td><span class="badge bg-info bg-opacity-75 text-dark text-wrap">{{ item.program_name or '—' }}</span></td>
+            <td>
+              {% if item.status == 'Approved' %}
+                <span class="badge bg-success">{{ item.status }}</span>
+              {% else %}
+                <span class="badge bg-danger">{{ item.status }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="progress flex-grow-1" style="height: 8px;">
+                  <div class="progress-bar bg-{{ item.color }}"
+                       role="progressbar"
+                       data-width="{{ item.score }}"
+                       aria-valuenow="{{ item.score }}"
+                       aria-valuemin="0" aria-valuemax="100">
+                  </div>
+                </div>
+                <span class="fw-bold text-{{ item.color }} small">{{ item.score }}%</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge rounded-pill
+                {% if item.color == 'danger' %}bg-danger
+                {% elif item.color == 'warning' %}bg-warning text-dark
+                {% else %}bg-success
+                {% endif %} px-3 py-2">
+                {{ item.icon }} {{ item.label }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-inbox fs-1 text-muted"></i>
+    <p class="text-muted mt-3">No research entries found for comparison in this department.</p>
+    {% if user and user.role in ('admin', 'dept_admin') %}
+    <a href="{{ url_for('admin') }}" class="btn btn-primary mt-2">
+      <i class="bi bi-plus-circle me-1"></i>Add Research Entries
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script>
+  // Set progress bar widths
+  document.querySelectorAll('.progress-bar[data-width]').forEach(bar => {
+    bar.style.width = bar.dataset.width + '%';
+  });
+
+  let activeFilter = 'all';
+  let table;
+
+  // Custom DataTables filter by verdict color
+  $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+    if (activeFilter === 'all') return true;
+    if (!table) return true;
+    const row = table.row(dataIndex).node();
+    return row ? row.dataset.color === activeFilter : true;
+  });
+
+  $(document).ready(function () {
+    table = $('#resultsTable').DataTable({
+      pageLength: 15,
+      order: [],
+      columnDefs: [{ orderable: false, targets: [0, 6, 7] }],
+      language: {
+        search:            'Search:',
+        searchPlaceholder: 'Filter results…',
+        info:              'Showing _START_–_END_ of _TOTAL_ results',
+        paginate: { previous: '‹', next: '›' },
+      },
+    });
+
+    // Filter buttons
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        activeFilter = this.dataset.filter;
+        table.draw();
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Analyze Thesis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto align-items-center gap-2">
+        {% if user %}
+          <li class="nav-item">
+            <span class="nav-link text-white-50 small">
+              <i class="bi bi-building me-1"></i>{{ user.department_name or 'No Department' }}
+            </span>
+          </li>
+          <li class="nav-item">
+            <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+              {% if user.role == 'admin' %}
+                <i class="bi bi-shield-fill-check text-danger me-1"></i>Admin
+              {% elif user.role == 'dept_admin' %}
+                <i class="bi bi-shield-fill text-warning me-1"></i>Dept Admin
+              {% elif user.role == 'panelist' %}
+                <i class="bi bi-person-workspace text-primary me-1"></i>Panelist
+              {% else %}
+                <i class="bi bi-mortarboard-fill text-success me-1"></i>Student
+              {% endif %}
+              – {{ user.username }}
+            </span>
+          </li>
+          {% if user.role in ('admin', 'dept_admin') %}
+          <li class="nav-item">
+            <a href="{{ url_for('admin') }}" class="btn btn-accent btn-sm fw-semibold">
+              <i class="bi bi-gear-fill me-1"></i>Admin Panel
+            </a>
+          </li>
+          {% endif %}
+          <li class="nav-item">
+            <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+              <i class="bi bi-box-arrow-right me-1"></i>Logout
+            </a>
+          </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- Flash Messages -->
+<div class="container-fluid px-4 mt-3">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+</div>
+
+<!-- Hero Section -->
+<div class="hero-section py-5 mb-4">
+  <div class="container">
+    <div class="row justify-content-center text-center">
+      <div class="col-lg-8">
+        <h1 class="display-5 fw-bold text-dark mb-3">
+          <i class="bi bi-cpu-fill text-primary me-2"></i>Research Similarity Analyzer
+        </h1>
+        <p class="lead text-muted mb-0">
+          Enter your proposed thesis details below. Our AI-powered NLP engine will instantly compare
+          it against existing research entries and provide a similarity verdict.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Analysis Form -->
+<div class="container pb-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+
+      <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+          <h5 class="mb-0 fw-semibold">
+            <i class="bi bi-file-earmark-text-fill me-2"></i>
+            Thesis Proposal Form
+          </h5>
+        </div>
+        <div class="card-body p-4">
+
+          <form method="POST" action="{{ url_for('analyze_route') }}" id="analyzeForm">
+
+            <!-- Department / Program Filter (admin only) -->
+            {% if user and user.role == 'admin' %}
+            <div class="mb-3">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-building me-1 text-primary"></i>Department
+              </label>
+              <select name="department_id" id="deptSelect" class="form-select"
+                      onchange="loadPrograms(this.value,'progSelect')">
+                <option value="">All Departments</option>
+                {% for dept in departments %}
+                  <option value="{{ dept.id }}" {% if dept.id == user.department_id %}selected{% endif %}>{{ dept.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-mortarboard me-1 text-primary"></i>Program
+              </label>
+              <select name="program_id" id="progSelect" class="form-select">
+                <option value="">All Programs</option>
+                {% for prog in programs %}
+                  <option value="{{ prog.id }}" {% if prog.id == user.program_id %}selected{% endif %}>{{ prog.name }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">Filter research comparison by department and program.</div>
+            </div>
+            {% else %}
+              <!-- Pass dept/prog IDs as hidden fields for student/panelist -->
+              {% if user %}
+              <input type="hidden" name="department_id" value="{{ user.department_id or '' }}" />
+              <input type="hidden" name="program_id" value="{{ user.program_id or '' }}" />
+              {% endif %}
+              <div class="mb-3 p-3 bg-light rounded-3 d-flex align-items-center gap-2">
+                <i class="bi bi-building-fill text-primary fs-5"></i>
+                <div>
+                  <small class="text-muted d-block">Searching within department &amp; program</small>
+                  <strong>{{ user.department_name if user else '—' }}</strong>
+                  {% if user and user.program_name %}
+                  <span class="text-muted small ms-2">/ {{ user.program_name }}</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Title -->
+            <div class="mb-3">
+              <label for="title" class="form-label fw-semibold">
+                <i class="bi bi-bookmark-fill me-1 text-primary"></i>Research Title <span class="text-danger">*</span>
+              </label>
+              <input type="text" class="form-control form-control-lg" id="title" name="title"
+                     placeholder="e.g., AI-Based Enrollment System Using Machine Learning"
+                     required />
+            </div>
+
+            <!-- Objectives -->
+            <div class="mb-3">
+              <label for="objectives" class="form-label fw-semibold">
+                <i class="bi bi-list-check me-1 text-primary"></i>Research Objectives
+              </label>
+              <textarea class="form-control" id="objectives" name="objectives" rows="4"
+                        placeholder="e.g., To develop an AI-powered enrollment system that automates student registration and subject loading..."></textarea>
+              <div class="form-text">Briefly describe what your research aims to achieve.</div>
+            </div>
+
+            <!-- Scope -->
+            <div class="mb-4">
+              <label for="scope" class="form-label fw-semibold">
+                <i class="bi bi-bounding-box me-1 text-primary"></i>Scope and Limitations
+              </label>
+              <textarea class="form-control" id="scope" name="scope" rows="3"
+                        placeholder="e.g., This study covers undergraduate students of the Computer Science department..."></textarea>
+              <div class="form-text">Define what your research covers and what it excludes.</div>
+            </div>
+
+            <!-- Submit -->
+            <div class="d-grid">
+              <button type="submit" class="btn btn-accent btn-lg fw-bold" id="analyzeBtn">
+                <span id="btnText"><i class="bi bi-search me-2"></i>Analyze Similarity</span>
+                <span id="btnSpinner" class="d-none">
+                  <span class="spinner-border spinner-border-sm me-2" role="status"></span>Analyzing...
+                </span>
+              </button>
+            </div>
+
+          </form>
+        </div>
+      </div>
+
+      <!-- Info Cards -->
+      <div class="row g-3 mt-3">
+        <div class="col-md-4">
+          <div class="card border-0 bg-success bg-opacity-10 text-center p-3 rounded-4">
+            <i class="bi bi-check-circle-fill text-success fs-3 mb-2"></i>
+            <div class="fw-semibold text-success">✅ Acceptable</div>
+            <small class="text-muted">Similarity below 70%</small>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card border-0 bg-warning bg-opacity-10 text-center p-3 rounded-4">
+            <i class="bi bi-exclamation-triangle-fill text-warning fs-3 mb-2"></i>
+            <div class="fw-semibold text-warning">⚠️ Highly Similar</div>
+            <small class="text-muted">Similarity 70%–89%</small>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card border-0 bg-danger bg-opacity-10 text-center p-3 rounded-4">
+            <i class="bi bi-x-circle-fill text-danger fs-3 mb-2"></i>
+            <div class="fw-semibold text-danger">❌ Duplicate</div>
+            <small class="text-muted">Similarity 90%–100%</small>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3 mt-auto">
+  <small class="text-muted">
+    ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask
+  </small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  document.getElementById('analyzeForm').addEventListener('submit', function () {
+    document.getElementById('btnText').classList.add('d-none');
+    document.getElementById('btnSpinner').classList.remove('d-none');
+    document.getElementById('analyzeBtn').disabled = true;
+  });
+
+  function loadPrograms(deptId, targetSelectId) {
+    const sel = document.getElementById(targetSelectId);
+    sel.innerHTML = '<option value="">All Programs</option>';
+    if (!deptId) return;
+    fetch('/api/programs?dept_id=' + deptId)
+      .then(r => r.json())
+      .then(data => {
+        data.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          sel.appendChild(opt);
+        });
+      });
+  }
+</script>
+</body>
+</html>

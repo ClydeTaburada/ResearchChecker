@@ -1,0 +1,500 @@
+"""
+Database initialisation and helper functions.
+Supports: departments, programs, research entries, users.
+"""
+
+import sqlite3
+import json
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "db.sqlite")
+DATASET_PATH = os.path.join(os.path.dirname(BASE_DIR), "dataset.json")
+
+
+def get_connection():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db():
+    """Create tables and seed initial data."""
+    conn = get_connection()
+    cur = conn.cursor()
+
+    # ── Departments ──────────────────────────────────────────────────
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS departments (
+            id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT    NOT NULL UNIQUE
+        )
+        """
+    )
+
+    # ── Programs ─────────────────────────────────────────────────────
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS programs (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT    NOT NULL,
+            department_id INTEGER NOT NULL,
+            FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE,
+            UNIQUE (name, department_id)
+        )
+        """
+    )
+
+    # ── Research entries ─────────────────────────────────────────────
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS research (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            title         TEXT    NOT NULL,
+            objectives    TEXT    NOT NULL,
+            scope         TEXT    NOT NULL,
+            year          INTEGER NOT NULL,
+            status        TEXT    NOT NULL DEFAULT 'Approved',
+            department_id INTEGER,
+            program_id    INTEGER,
+            FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+            FOREIGN KEY (program_id)    REFERENCES programs(id)    ON DELETE SET NULL
+        )
+        """
+    )
+
+    # ── Users ────────────────────────────────────────────────────────
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            username      TEXT    NOT NULL UNIQUE,
+            password      TEXT    NOT NULL,
+            role          TEXT    NOT NULL DEFAULT 'student',
+            department_id INTEGER,
+            program_id    INTEGER,
+            FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+            FOREIGN KEY (program_id)    REFERENCES programs(id)    ON DELETE SET NULL
+        )
+        """
+    )
+
+    conn.commit()
+
+    # ── Seed STI West Negros University departments & programs ────────
+    cur.execute("SELECT COUNT(*) FROM departments")
+    if cur.fetchone()[0] == 0:
+        dept_programs = {
+            "CICT – College of Information and Communications Technology": [
+                "Bachelor of Science in Computer Science",
+                "Bachelor of Science in Information Technology",
+            ],
+            "CBMA – College of Business Management and Accountancy": [
+                "Bachelor of Science in Business Administration",
+                "Bachelor of Science in Accountancy",
+                "Bachelor of Science in Entrepreneurship",
+            ],
+            "CCJE – College of Criminal Justice Education": [
+                "Bachelor of Science in Criminology",
+            ],
+            "CED – College of Education": [
+                "Bachelor of Elementary Education",
+                "Bachelor of Secondary Education",
+                "Bachelor of Physical Education",
+            ],
+            "CoE – College of Engineering": [
+                "Bachelor of Science in Civil Engineering",
+                "Bachelor of Science in Electrical Engineering",
+                "Bachelor of Science in Electronics Engineering",
+            ],
+            "CHTM – College of Hospitality and Tourism Management": [
+                "Bachelor of Science in Hospitality Management",
+                "Bachelor of Science in Tourism Management",
+            ],
+            "CAS – College of Arts and Sciences": [
+                "Bachelor of Arts in Communication",
+                "Bachelor of Science in Psychology",
+                "Bachelor of Science in Biology",
+            ],
+        }
+        for dept_name, prog_list in dept_programs.items():
+            cur.execute("INSERT INTO departments (name) VALUES (?)", (dept_name,))
+            dept_id = cur.lastrowid
+            for prog_name in prog_list:
+                cur.execute(
+                    "INSERT INTO programs (name, department_id) VALUES (?, ?)",
+                    (prog_name, dept_id),
+                )
+        conn.commit()
+
+    # ── Seed default users ────────────────────────────────────────────
+    cur.execute("SELECT COUNT(*) FROM users")
+    if cur.fetchone()[0] == 0:
+        cur.execute("SELECT id FROM departments WHERE name LIKE 'CICT%'")
+        row = cur.fetchone()
+        cict_id = row[0] if row else None
+        cur.execute(
+            "SELECT id FROM programs WHERE name LIKE '%Computer Science%' AND department_id=?",
+            (cict_id,),
+        )
+        row = cur.fetchone()
+        cs_prog_id = row[0] if row else None
+
+        default_users = [
+            ("admin",     "admin123",    "admin",    None,    None),
+            ("panelist1", "panelist123", "panelist", cict_id, cs_prog_id),
+            ("student1",  "student123",  "student",  cict_id, cs_prog_id),
+        ]
+        cur.executemany(
+            "INSERT INTO users (username, password, role, department_id, program_id) VALUES (?,?,?,?,?)",
+            default_users,
+        )
+        conn.commit()
+
+    # ── Seed research from dataset.json ───────────────────────────────
+    cur.execute("SELECT COUNT(*) FROM research")
+    if cur.fetchone()[0] == 0 and os.path.exists(DATASET_PATH):
+        with open(DATASET_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        # Build lookup maps  name→id  for depts and programs
+        cur.execute("SELECT id, name FROM departments")
+        dept_map = {r["name"]: r["id"] for r in cur.fetchall()}
+        cur.execute("SELECT id, name, department_id FROM programs")
+        prog_map = {}  # (dept_id, prog_name) → prog_id
+        for r in cur.fetchall():
+            prog_map[(r["department_id"], r["name"])] = r["id"]
+
+        for rec in data:
+            dept_name = rec.get("department", "")
+            prog_name = rec.get("program", "")
+            dept_id = dept_map.get(dept_name)
+            prog_id = prog_map.get((dept_id, prog_name)) if dept_id else None
+            cur.execute(
+                """
+                INSERT INTO research
+                    (title, objectives, scope, year, status, department_id, program_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rec["title"], rec["objectives"], rec["scope"],
+                    rec["year"], rec.get("status", "Approved"),
+                    dept_id, prog_id,
+                ),
+            )
+        conn.commit()
+
+    conn.close()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# DEPARTMENT helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def get_all_dept_objects() -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM departments ORDER BY name")
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_dept_by_id(dept_id: int) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM departments WHERE id=?", (dept_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def add_department(name: str) -> int:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("INSERT INTO departments (name) VALUES (?)", (name,))
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id
+
+
+def update_department(dept_id: int, name: str):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("UPDATE departments SET name=? WHERE id=?", (name, dept_id))
+    conn.commit()
+    conn.close()
+
+
+def delete_department(dept_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM departments WHERE id=?", (dept_id,))
+    conn.commit()
+    conn.close()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# PROGRAM helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def get_all_programs(dept_id: int | None = None) -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+    if dept_id:
+        cur.execute(
+            """
+            SELECT p.*, d.name AS department_name
+            FROM programs p JOIN departments d ON p.department_id=d.id
+            WHERE p.department_id=? ORDER BY p.name
+            """,
+            (dept_id,),
+        )
+    else:
+        cur.execute(
+            """
+            SELECT p.*, d.name AS department_name
+            FROM programs p JOIN departments d ON p.department_id=d.id
+            ORDER BY d.name, p.name
+            """
+        )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_program_by_id(prog_id: int) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT p.*, d.name AS department_name
+        FROM programs p JOIN departments d ON p.department_id=d.id
+        WHERE p.id=?
+        """,
+        (prog_id,),
+    )
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def add_program(name: str, dept_id: int) -> int:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO programs (name, department_id) VALUES (?, ?)", (name, dept_id)
+    )
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id
+
+
+def update_program(prog_id: int, name: str, dept_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE programs SET name=?, department_id=? WHERE id=?",
+        (name, dept_id, prog_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_program(prog_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM programs WHERE id=?", (prog_id,))
+    conn.commit()
+    conn.close()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# RESEARCH helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def get_all_research(dept_id: int | None = None, prog_id: int | None = None) -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+    query = """
+        SELECT r.*,
+               d.name AS department_name,
+               p.name AS program_name
+        FROM research r
+        LEFT JOIN departments d ON r.department_id = d.id
+        LEFT JOIN programs    p ON r.program_id    = p.id
+        WHERE 1=1
+    """
+    params = []
+    if dept_id:
+        query += " AND r.department_id = ?"
+        params.append(dept_id)
+    if prog_id:
+        query += " AND r.program_id = ?"
+        params.append(prog_id)
+    query += " ORDER BY r.year DESC"
+    cur.execute(query, params)
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_research_by_id(entry_id: int) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT r.*,
+               d.name AS department_name,
+               p.name AS program_name
+        FROM research r
+        LEFT JOIN departments d ON r.department_id = d.id
+        LEFT JOIN programs    p ON r.program_id    = p.id
+        WHERE r.id = ?
+        """,
+        (entry_id,),
+    )
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def add_research(title, objectives, scope, year, status, dept_id, prog_id) -> int:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO research
+            (title, objectives, scope, year, status, department_id, program_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (title, objectives, scope, year, status,
+         dept_id if dept_id else None,
+         prog_id if prog_id else None),
+    )
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id
+
+
+def update_research(entry_id, title, objectives, scope, year, status, dept_id, prog_id):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE research
+        SET title=?, objectives=?, scope=?, year=?, status=?,
+            department_id=?, program_id=?
+        WHERE id=?
+        """,
+        (title, objectives, scope, year, status,
+         dept_id if dept_id else None,
+         prog_id if prog_id else None,
+         entry_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_research(entry_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM research WHERE id = ?", (entry_id,))
+    conn.commit()
+    conn.close()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# USER helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def get_user(username: str) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT u.*,
+               d.name AS department_name,
+               p.name AS program_name
+        FROM users u
+        LEFT JOIN departments d ON u.department_id = d.id
+        LEFT JOIN programs    p ON u.program_id    = p.id
+        WHERE u.username = ?
+        """,
+        (username,),
+    )
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def get_all_users() -> list[dict]:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT u.id, u.username, u.role, u.department_id, u.program_id,
+               d.name AS department_name, p.name AS program_name
+        FROM users u
+        LEFT JOIN departments d ON u.department_id = d.id
+        LEFT JOIN programs    p ON u.program_id    = p.id
+        ORDER BY u.role, u.username
+        """
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_user_by_id(user_id: int) -> dict | None:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM users WHERE id=?", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def add_user(username: str, password: str, role: str,
+             dept_id: int | None, prog_id: int | None) -> int:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO users (username, password, role, department_id, program_id) VALUES (?,?,?,?,?)",
+        (username, password, role, dept_id, prog_id),
+    )
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id
+
+
+def delete_user(user_id: int):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM users WHERE id=?", (user_id,))
+    conn.commit()
+    conn.close()
+
+
+def update_user_password(user_id: int, new_password: str):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("UPDATE users SET password=? WHERE id=?", (new_password, user_id))
+    conn.commit()
+    conn.close()
+
+
+# Legacy: used in some templates for plain text lists
+def get_all_departments() -> list[str]:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT name FROM departments ORDER BY name")
+    rows = [r[0] for r in cur.fetchall()]
+    conn.close()
+    return rows

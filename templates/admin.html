@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Admin Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+      <span class="badge bg-accent text-dark ms-1 small">Admin</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto align-items-center gap-2">
+        <li class="nav-item">
+          <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-search me-1"></i>Analyze
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm fw-semibold">
+            <i class="bi bi-box-arrow-right me-1"></i>Logout
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Flash Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Page Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-shield-fill-check text-danger me-2"></i>Admin Dashboard</h3>
+      <p class="text-muted mb-0 small">Manage research entries in the repository</p>
+    </div>
+    <div class="d-flex gap-2">
+      <span class="badge bg-danger px-3 py-2 rounded-pill">
+        <i class="bi bi-database-fill me-1"></i>{{ entries | length }} entries in {{ current_dept }}
+      </span>
+      <button class="btn btn-accent btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
+        <i class="bi bi-plus-circle-fill me-1"></i>Add Entry
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Navigation Tabs -->
+  <ul class="nav nav-tabs mb-4" id="adminTabs">
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab not in ('departments','programs','users') %}active{% endif %}"
+         href="{{ url_for('admin') }}"><i class="bi bi-journals me-1"></i>Research</a>
+    </li>
+    {% if user.role == 'admin' %}
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'departments' %}active{% endif %}"
+         href="{{ url_for('admin', active_tab='departments') }}"><i class="bi bi-building me-1"></i>Departments</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'programs' %}active{% endif %}"
+         href="{{ url_for('admin', active_tab='programs') }}"><i class="bi bi-mortarboard me-1"></i>Programs</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'users' %}active{% endif %}"
+         href="{{ url_for('admin', active_tab='users') }}"><i class="bi bi-people-fill me-1"></i>Dept Admins</a>
+    </li>
+    {% endif %}
+  </ul>
+
+  <!-- ===================== RESEARCH TAB ===================== -->
+  {% if active_tab not in ('departments', 'programs', 'users') %}
+
+  <!-- Department Filter (super-admin only; dept_admin is locked to their dept) -->
+  {% if user.role == 'admin' %}
+  <div class="mb-3 d-flex gap-2 flex-wrap align-items-center">
+    <span class="text-muted small fw-semibold">Filter by Dept:</span>
+    <a href="{{ url_for('admin') }}" class="btn btn-sm {% if not current_dept_id %}btn-dark{% else %}btn-outline-dark{% endif %}">All</a>
+    {% for dept in departments %}
+    <a href="{{ url_for('admin', department_id=dept.id) }}"
+       class="btn btn-sm {% if dept.id == current_dept_id %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      {{ dept.name.split(' – ')[0] }}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="row g-4">
+
+    <!-- Left: Research Entries Table -->
+    <div class="col-xl-8">
+      <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository – {{ current_dept }}</h6>
+        </div>
+
+        <!-- Filters -->
+        <div class="px-4 pt-3 pb-2 border-bottom">
+          <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-calendar3 me-1"></i>Year</label>
+              <select id="filterYear" class="form-select form-select-sm">
+                <option value="">All Years</option>
+                {% set years = entries | map(attribute='year') | unique | sort(reverse=True) %}
+                {% for yr in years %}
+                  <option value="{{ yr }}">{{ yr }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% if user.role == 'admin' %}
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-mortarboard me-1"></i>Program</label>
+              <select id="filterProgram" class="form-select form-select-sm">
+                <option value="">All Programs</option>
+                {% set progs = entries | map(attribute='program_name') | select | unique | sort %}
+                {% for p in progs %}
+                  <option value="{{ p }}">{{ p }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% else %}
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-mortarboard me-1"></i>Program</label>
+              <select id="filterProgram" class="form-select form-select-sm">
+                <option value="">All Programs</option>
+                {% for prog in programs %}
+                  <option value="{{ prog.name }}">{{ prog.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-sm-3">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-check-circle me-1"></i>Status</label>
+              <select id="filterStatus" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="col-sm-2">
+              <button id="clearFilters" class="btn btn-sm btn-outline-secondary w-100">
+                <i class="bi bi-x-circle me-1"></i>Clear
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0" id="entriesTable">
+            <thead class="table-light">
+              <tr>
+                <th width="40">ID</th>
+                <th>Title</th>
+                <th width="80">Year</th>
+                <th width="120">Department</th>
+                <th width="120">Program</th>
+                <th width="110">Status</th>
+                <th width="110" class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for entry in entries %}
+              <tr>
+                <td class="text-muted">#{{ entry.id }}</td>
+                <td>
+                  <span class="fw-semibold">{{ entry.title }}</span>
+                  <div>
+                    <small class="text-muted">
+                      {{ entry.objectives[:80] }}{% if entry.objectives|length > 80 %}…{% endif %}
+                    </small>
+                  </div>
+                </td>
+                <td><span class="badge bg-secondary">{{ entry.year }}</span></td>
+                <td><span class="badge bg-primary bg-opacity-75 text-wrap">{{ (entry.department_name or '—').split(' – ')[0] }}</span></td>
+                <td><span class="badge bg-info bg-opacity-75 text-dark text-wrap">{{ entry.program_name or '—' }}</span></td>
+                <td>
+                  {% if entry.status == 'Approved' %}
+                    <span class="badge bg-success">Approved</span>
+                  {% else %}
+                    <span class="badge bg-danger">Rejected</span>
+                  {% endif %}
+                </td>
+                <td class="text-center">
+                  <div class="d-flex gap-1 justify-content-center">
+                    <a href="{{ url_for('edit', entry_id=entry.id) }}"
+                       class="btn btn-sm btn-outline-primary" title="Edit">
+                      <i class="bi bi-pencil-fill"></i>
+                    </a>
+                    <!-- Delete with confirmation modal -->
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            title="Delete"
+                            data-bs-toggle="modal"
+                            data-bs-target="#deleteModal"
+                            data-entry-id="{{ entry.id }}"
+                            data-entry-title="{{ entry.title }}">
+                      <i class="bi bi-trash-fill"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="text-center text-muted py-4">
+                  <i class="bi bi-inbox fs-3 d-block mb-2"></i>No entries found.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Quick Stats + Add Form Button -->
+    <div class="col-xl-4">
+
+      <!-- Stats -->
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <div class="card border-0 bg-primary bg-opacity-10 rounded-4 p-3 text-center">
+            <div class="fs-2 fw-bold text-primary">{{ entries | length }}</div>
+            <div class="text-muted small">Total Entries</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="card border-0 bg-success bg-opacity-10 rounded-4 p-3 text-center">
+            <div class="fs-2 fw-bold text-success">
+              {{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}
+            </div>
+            <div class="text-muted small">Approved</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="card border-0 bg-danger bg-opacity-10 rounded-4 p-3 text-center">
+            <div class="fs-2 fw-bold text-danger">
+              {{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}
+            </div>
+            <div class="text-muted small">Rejected</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="card border-0 bg-info bg-opacity-10 rounded-4 p-3 text-center">
+            <div class="fs-2 fw-bold text-info">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
+            <div class="text-muted small">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Programs list for dept_admin -->
+      {% if user.role == 'dept_admin' and programs %}
+      <div class="card border-0 shadow-sm rounded-4 mb-3">
+        <div class="card-header py-3 px-4 bg-info bg-opacity-10">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard-fill me-2 text-info"></i>Programs in Your Department</h6>
+        </div>
+        <div class="card-body px-4 py-3">
+          <ul class="list-unstyled mb-0">
+            {% for prog in programs %}
+            <li class="d-flex align-items-center gap-2 {% if not loop.last %}mb-2{% endif %}">
+              <i class="bi bi-check-circle-fill text-info small"></i>
+              <span class="small fw-semibold">{{ prog.name }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Legend -->
+      <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header py-3 px-4">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle me-2 text-primary"></i>Similarity Thresholds</h6>
+        </div>
+        <div class="card-body px-4 py-3">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-danger">❌ Duplicate</span>
+            <span class="text-muted small">90% – 100% similarity</span>
+          </div>
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-warning text-dark">⚠️ Highly Similar</span>
+            <span class="text-muted small">70% – 89% similarity</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-success">✅ Acceptable</span>
+            <span class="text-muted small">Below 70% similarity</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+{% endif %}<!-- end research tab -->
+
+<!-- ===================== DEPARTMENTS TAB ===================== -->
+{% if active_tab == 'departments' %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-building me-2"></i>Departments</h6>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="deptsTable">
+          <thead class="table-light">
+            <tr>
+              <th>Department Name</th>
+              <th width="130" class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dept in departments %}
+            <tr>
+              <td class="fw-semibold">{{ dept.name }}</td>
+              <td class="text-center">
+                <div class="d-flex gap-1 justify-content-center">
+                  <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                          data-bs-target="#editDeptModal"
+                          data-dept-id="{{ dept.id }}"
+                          data-dept-name="{{ dept.name }}">
+                    <i class="bi bi-pencil-fill"></i>
+                  </button>
+                  <form method="POST" action="{{ url_for('delete_department_route', dept_id=dept.id) }}"
+                        onsubmit="return confirm('Delete department AND all its programs? Research linked to it will have no department.')">
+                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash-fill"></i></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="2" class="text-center text-muted py-3">No departments found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-plus-circle me-2"></i>Add Department</h6>
+      </div>
+      <div class="card-body p-4">
+        <form method="POST" action="{{ url_for('add_department_route') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Department Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" name="name"
+                   placeholder="e.g., CICT – College of Information and Communications Technology" required />
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">
+            <i class="bi bi-plus-circle me-1"></i>Add Department
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}<!-- end departments tab -->
+
+<!-- ===================== PROGRAMS TAB ===================== -->
+{% if active_tab == 'programs' %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard me-2"></i>Programs</h6>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="progsTable">
+          <thead class="table-light">
+            <tr>
+              <th>Program Name</th>
+              <th width="180">Department</th>
+              <th width="130" class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for prog in all_programs %}
+            <tr>
+              <td class="fw-semibold">{{ prog.name }}</td>
+              <td><span class="badge bg-primary bg-opacity-75 text-wrap">{{ prog.department_name.split(' – ')[0] }}</span></td>
+              <td class="text-center">
+                <div class="d-flex gap-1 justify-content-center">
+                  <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                          data-bs-target="#editProgModal"
+                          data-prog-id="{{ prog.id }}"
+                          data-prog-name="{{ prog.name }}"
+                          data-dept-id="{{ prog.department_id }}">
+                    <i class="bi bi-pencil-fill"></i>
+                  </button>
+                  <form method="POST" action="{{ url_for('delete_program_route', prog_id=prog.id) }}"
+                        onsubmit="return confirm('Delete this program?')">
+                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash-fill"></i></button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center text-muted py-3">No programs found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-plus-circle me-2"></i>Add Program</h6>
+      </div>
+      <div class="card-body p-4">
+        <form method="POST" action="{{ url_for('add_program_route') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Program Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" name="name"
+                   placeholder="e.g., Bachelor of Science in Computer Science" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Department <span class="text-danger">*</span></label>
+            <select class="form-select" name="department_id" required>
+              <option value="">— Select Department —</option>
+              {% for dept in departments %}
+                <option value="{{ dept.id }}">{{ dept.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">
+            <i class="bi bi-plus-circle me-1"></i>Add Program
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}<!-- end programs tab -->
+
+<!-- ===================== USERS TAB ===================== -->
+{% if active_tab == 'users' and user.role == 'admin' %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-people-fill me-2"></i>Department Admin Accounts</h6>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="usersTable">
+          <thead class="table-light">
+            <tr>
+              <th width="40">ID</th>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Department</th>
+              <th width="160" class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in all_users %}
+            {% if u.role != 'admin' %}
+            <tr>
+              <td class="text-muted">#{{ u.id }}</td>
+              <td class="fw-semibold">{{ u.username }}</td>
+              <td>
+                {% if u.role == 'dept_admin' %}
+                  <span class="badge bg-warning text-dark"><i class="bi bi-shield-fill me-1"></i>Dept Admin</span>
+                {% elif u.role == 'panelist' %}
+                  <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Panelist</span>
+                {% else %}
+                  <span class="badge bg-success"><i class="bi bi-mortarboard-fill me-1"></i>Student</span>
+                {% endif %}
+              </td>
+              <td>{{ (u.department_name or '—').split(' – ')[0] }}</td>
+              <td class="text-center">
+                <div class="d-flex gap-1 justify-content-center">
+                  <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
+                          data-bs-target="#resetPwModal"
+                          data-user-id="{{ u.id }}"
+                          data-username="{{ u.username }}"
+                          title="Reset Password">
+                    <i class="bi bi-key-fill"></i>
+                  </button>
+                  <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}"
+                        onsubmit="return confirm('Delete user {{ u.username }}?')">
+                    <button class="btn btn-sm btn-outline-danger" title="Delete">
+                      <i class="bi bi-trash-fill"></i>
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% endif %}
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No user accounts found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm rounded-4">
+      <div class="card-header bg-warning text-dark rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-person-plus-fill me-2"></i>Create Dept Admin</h6>
+      </div>
+      <div class="card-body p-4">
+        <form method="POST" action="{{ url_for('add_user_route') }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Username <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" name="username"
+                   placeholder="e.g., cict_admin" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Password <span class="text-danger">*</span></label>
+            <input type="password" class="form-control" name="password"
+                   placeholder="Set a strong password" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Department <span class="text-danger">*</span></label>
+            <select class="form-select" name="department_id" required>
+              <option value="">— Select Department —</option>
+              {% for dept in departments %}
+                <option value="{{ dept.id }}">{{ dept.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-warning w-100 fw-semibold text-dark">
+            <i class="bi bi-person-plus-fill me-1"></i>Create Dept Admin
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}<!-- end users tab -->
+
+</div><!-- /container-fluid -->
+
+<!-- Reset Password Modal -->
+<div class="modal fade" id="resetPwModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-secondary text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-key-fill me-2"></i>Reset Password</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="resetPwForm" action="">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-3">Resetting password for: <strong id="resetPwUsername"></strong></p>
+          <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
+          <input type="password" class="form-control" name="password" required placeholder="Enter new password" />
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-secondary fw-semibold"><i class="bi bi-key me-1"></i>Reset Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold" id="addModalLabel">
+          <i class="bi bi-plus-circle-fill me-2"></i>Add Research Entry
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('add') }}">
+        <div class="modal-body p-4">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label fw-semibold">Research Title <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" name="title"
+                     placeholder="Enter the full research title" required />
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Objectives <span class="text-danger">*</span></label>
+              <textarea class="form-control" name="objectives" rows="3"
+                        placeholder="Describe the research objectives..." required></textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Scope and Limitations <span class="text-danger">*</span></label>
+              <textarea class="form-control" name="scope" rows="3"
+                        placeholder="Define the scope and limitations..." required></textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Year <span class="text-danger">*</span></label>
+              <input type="number" class="form-control" name="year"
+                     value="2025" min="2000" max="2100" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Status</label>
+              <select class="form-select" name="status">
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Department</label>
+              {% if user.role == 'dept_admin' %}
+                <input type="hidden" name="department_id" value="{{ user.department_id }}" />
+                <input type="text" class="form-control" value="{{ user.department_name }}" disabled />
+              {% else %}
+              <select class="form-select" name="department_id" id="addDeptSelect" onchange="loadPrograms(this.value,'addProgSelect')">
+                <option value="">— Select Department —</option>
+                {% for dept in departments %}
+                  <option value="{{ dept.id }}" {% if dept.id == current_dept_id %}selected{% endif %}>{{ dept.name }}</option>
+                {% endfor %}
+              </select>
+              {% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Program</label>
+              <select class="form-select" name="program_id" id="addProgSelect">
+                <option value="">— Select Program —</option>
+                {% for prog in programs %}
+                  <option value="{{ prog.id }}">{{ prog.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary fw-semibold">
+            <i class="bi bi-plus-circle me-1"></i>Add Entry
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== DELETE MODAL ===================== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-danger text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold">
+          <i class="bi bi-trash3-fill me-2"></i>Delete Entry
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <p class="mb-0">Are you sure you want to delete:</p>
+        <p class="fw-semibold mt-2 text-danger" id="deleteEntryTitle"></p>
+        <p class="text-muted small mb-0">This action cannot be undone.</p>
+      </div>
+      <div class="modal-footer border-0 px-4 pb-4 pt-0">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <form id="deleteForm" method="POST">
+          <button type="submit" class="btn btn-danger fw-semibold">
+            <i class="bi bi-trash-fill me-1"></i>Delete
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== EDIT DEPT MODAL ===================== -->
+<div class="modal fade" id="editDeptModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-pencil me-2"></i>Edit Department</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="editDeptForm" method="POST">
+        <div class="modal-body p-4">
+          <label class="form-label fw-semibold">Department Name <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="editDeptName" name="name" required />
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-floppy me-1"></i>Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== EDIT PROG MODAL ===================== -->
+<div class="modal fade" id="editProgModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-pencil me-2"></i>Edit Program</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="editProgForm" method="POST">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Program Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="editProgName" name="name" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Department <span class="text-danger">*</span></label>
+            <select class="form-select" id="editProgDept" name="department_id" required>
+              {% for dept in departments %}
+                <option value="{{ dept.id }}">{{ dept.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-floppy me-1"></i>Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3 mt-4">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script>
+  // Delete confirmation modal
+  const deleteModal = document.getElementById('deleteModal');
+  deleteModal.addEventListener('show.bs.modal', function (event) {
+    const btn = event.relatedTarget;
+    document.getElementById('deleteEntryTitle').textContent = btn.getAttribute('data-entry-title');
+    document.getElementById('deleteForm').action = '/delete/' + btn.getAttribute('data-entry-id');
+  });
+
+  // DataTables – hide ID column, enable pagination & built-in search
+  $(document).ready(function () {
+    if ($('#entriesTable').length) {
+      var table = $('#entriesTable').DataTable({
+        columnDefs: [{ targets: 0, visible: false }],
+        pageLength: 10,
+        order: [[2, 'desc']],
+        language: {
+          search:            'Search:',
+          searchPlaceholder: 'Search entries…',
+          lengthMenu:        'Show _MENU_ entries',
+          info:              'Showing _START_–_END_ of _TOTAL_ entries',
+          paginate: { previous: '‹', next: '›' },
+        },
+      });
+
+      // Year filter — col index 2 (visible col 1 after hiding ID)
+      $('#filterYear').on('change', function () {
+        table.column(2).search(this.value).draw();
+      });
+      // Program filter — col index 4
+      $('#filterProgram').on('change', function () {
+        table.column(4).search(this.value ? '^' + $.fn.dataTable.util.escapeRegex(this.value) + '$' : '', true, false).draw();
+      });
+      // Status filter — col index 5
+      $('#filterStatus').on('change', function () {
+        table.column(5).search(this.value).draw();
+      });
+      // Clear all filters
+      $('#clearFilters').on('click', function () {
+        $('#filterYear, #filterProgram, #filterStatus').val('');
+        table.columns().search('').draw();
+      });
+    }
+    if ($('#deptsTable').length) {
+      $('#deptsTable').DataTable({ pageLength: 10, order: [[0,'asc']], language: { paginate: { previous: '‹', next: '›' } } });
+    }
+    if ($('#progsTable').length) {
+      $('#progsTable').DataTable({ pageLength: 10, order: [[0,'asc']], language: { paginate: { previous: '‹', next: '›' } } });
+    }
+  });
+
+  function loadPrograms(deptId, targetSelectId) {
+    const sel = document.getElementById(targetSelectId);
+    sel.innerHTML = '<option value="">— Select Program —</option>';
+    if (!deptId) return;
+    fetch('/api/programs?dept_id=' + deptId)
+      .then(r => r.json())
+      .then(data => {
+        data.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          sel.appendChild(opt);
+        });
+      });
+  }
+
+  // Edit Department modal
+  const editDeptModal = document.getElementById('editDeptModal');
+  if (editDeptModal) {
+    editDeptModal.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      document.getElementById('editDeptName').value = btn.getAttribute('data-dept-name');
+      document.getElementById('editDeptForm').action = '/departments/edit/' + btn.getAttribute('data-dept-id');
+    });
+  }
+
+  // Edit Program modal
+  const editProgModal = document.getElementById('editProgModal');
+  if (editProgModal) {
+    editProgModal.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      document.getElementById('editProgName').value = btn.getAttribute('data-prog-name');
+      document.getElementById('editProgForm').action = '/programs/edit/' + btn.getAttribute('data-prog-id');
+      const deptSel = document.getElementById('editProgDept');
+      if (deptSel) deptSel.value = btn.getAttribute('data-dept-id');
+    });
+  }
+
+  // Reset Password modal
+  const resetPwModal = document.getElementById('resetPwModal');
+  if (resetPwModal) {
+    resetPwModal.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      document.getElementById('resetPwUsername').textContent = btn.getAttribute('data-username');
+      document.getElementById('resetPwForm').action = '/users/reset-password/' + btn.getAttribute('data-user-id');
+    });
+  }
+</script>
+</body>
+</html>
