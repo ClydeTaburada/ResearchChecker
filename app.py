@@ -42,6 +42,18 @@ from database.db import (
     add_program,
     update_program,
     delete_program,
+    # coordinator / group helpers
+    get_groups_by_dept,
+    add_group_user,
+    update_group,
+    count_submissions_by_group,
+    submit_research,
+    set_research_status,
+    get_research_by_dept_with_submitter,
+    # check history helpers
+    log_check,
+    get_checks_by_user,
+    get_all_checks,
 )
 from model.similarity import analyze
 
@@ -107,6 +119,8 @@ def login():
             flash(f"Welcome, {username}! Logged in as {user['role'].title()}.", "success")
             if user["role"] in ("admin", "dept_admin"):
                 return redirect(url_for("admin"))
+            if user["role"] == "coordinator":
+                return redirect(url_for("coordinator_dashboard"))
             return redirect(url_for("index"))
         else:
             flash("Invalid username or password.", "danger")
@@ -132,7 +146,9 @@ def index():
     departments = get_all_dept_objects()
     user = current_user()
     programs = get_all_programs(user.get("department_id")) if user and user.get("department_id") else []
-    return render_template("index.html", user=user, departments=departments, programs=programs)
+    recent_checks = get_checks_by_user(user["id"], limit=5) if user else []
+    return render_template("index.html", user=user, departments=departments,
+                           programs=programs, recent_checks=recent_checks)
 
 
 @app.route("/analyze", methods=["POST"])
@@ -157,6 +173,9 @@ def analyze_route():
     if user["role"] == "admin":
         dept_id = int(dept_id_str) if dept_id_str else None
         prog_id = int(prog_id_str) if prog_id_str else None
+    elif user["role"] in ("dept_admin", "coordinator"):
+        dept_id = user.get("department_id")
+        prog_id = int(prog_id_str) if prog_id_str else None
     else:
         dept_id = user.get("department_id")
         prog_id = user.get("program_id")
@@ -175,6 +194,22 @@ def analyze_route():
     result = analyze(proposed_title, proposed_objectives, proposed_scope, entries,
                      dept_name=dept_name, prog_name=prog_name)
 
+    # Pass submission count for student groups
+    sub_count = 0
+    if user["role"] == "student":
+        sub_count = count_submissions_by_group(user["id"])
+
+    # Log this check to history
+    top_score = max((r["score"] for r in result["results"]), default=0.0)
+    log_check(
+        user_id=user["id"],
+        title=proposed_title,
+        objectives=proposed_objectives,
+        dept_id=dept_id,
+        verdict=result["overall"]["color"],
+        top_score=top_score,
+    )
+
     return render_template(
         "results.html",
         user=user,
@@ -182,6 +217,13 @@ def analyze_route():
         department=dept_name,
         program=prog_name,
         departments=get_all_dept_objects(),
+        sub_count=sub_count,
+        proposed_title=proposed_title,
+        proposed_objectives=proposed_objectives,
+        proposed_scope=proposed_scope,
+        dept_id=dept_id,
+        prog_id=prog_id,
+        year_now=2026,
     )
 
 
@@ -202,7 +244,9 @@ def admin():
     # dept_admin is locked to their own department; ignore URL dept param
     if user["role"] == "dept_admin":
         dept_id = user.get("department_id")
-        active_tab = "research"  # dept_admin never sees other tabs
+        # dept_admin can access research + users tabs
+        if active_tab not in ("research", "users"):
+            active_tab = "research"
     else:
         dept_id_str = request.args.get("department_id", "")
         dept_id = int(dept_id_str) if dept_id_str else None
@@ -213,7 +257,14 @@ def admin():
     departments = get_all_dept_objects()
     programs = get_all_programs(dept_id) if dept_id else []
     all_programs = get_all_programs()
-    all_users = get_all_users() if user["role"] == "admin" else []
+    # admin sees all non-admin users; dept_admin sees users in their dept
+    if user["role"] == "admin":
+        all_users = get_all_users()
+    elif user["role"] == "dept_admin":
+        all_users = [u for u in get_all_users()
+                     if u["role"] != "admin" and u["department_id"] == user.get("department_id")]
+    else:
+        all_users = []
 
     return render_template(
         "admin.html",
@@ -452,18 +503,32 @@ def delete_program_route(prog_id):
 
 @app.route("/users/add", methods=["POST"])
 def add_user_route():
-    guard = require_role("admin")
+    guard = require_role("admin", "dept_admin")
     if guard:
         return guard
+
+    current = current_user()
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "").strip()
     dept_id_str = request.form.get("department_id", "").strip()
+    role = request.form.get("role", "dept_admin").strip()
+
+    # dept_admin can only create coordinators, locked to their own dept
+    if current["role"] == "dept_admin":
+        role = "coordinator"
+        dept_id_str = str(current["department_id"])
+
+    # Only allow these two roles to be created this way
+    if role not in ("dept_admin", "coordinator"):
+        flash("Invalid role.", "danger")
+        return redirect(url_for("admin", active_tab="users"))
+
     if not username or not password or not dept_id_str:
         flash("Username, password, and department are all required.", "danger")
         return redirect(url_for("admin", active_tab="users"))
     try:
-        add_user(username, password, "dept_admin", int(dept_id_str), None)
-        flash(f'Dept Admin "{username}" created successfully.', "success")
+        add_user(username, password, role, int(dept_id_str), None)
+        flash(f'"{username}" created successfully as {role.replace("_", " ").title()}.', "success")
     except Exception:
         flash("Username already exists or invalid input.", "danger")
     return redirect(url_for("admin", active_tab="users"))
@@ -471,9 +536,10 @@ def add_user_route():
 
 @app.route("/users/reset-password/<int:user_id>", methods=["POST"])
 def reset_user_password(user_id):
-    guard = require_role("admin")
+    guard = require_role("admin", "dept_admin")
     if guard:
         return guard
+    current = current_user()
     new_password = request.form.get("password", "").strip()
     if not new_password:
         flash("New password is required.", "danger")
@@ -482,6 +548,10 @@ def reset_user_password(user_id):
     if not target or target["role"] == "admin":
         flash("Cannot modify this account.", "danger")
         return redirect(url_for("admin", active_tab="users"))
+    # dept_admin can only modify accounts in their dept
+    if current["role"] == "dept_admin" and target["department_id"] != current["department_id"]:
+        flash("Access denied.", "danger")
+        return redirect(url_for("admin", active_tab="users"))
     update_user_password(user_id, new_password)
     flash("Password updated.", "success")
     return redirect(url_for("admin", active_tab="users"))
@@ -489,12 +559,17 @@ def reset_user_password(user_id):
 
 @app.route("/users/delete/<int:user_id>", methods=["POST"])
 def delete_user_route(user_id):
-    guard = require_role("admin")
+    guard = require_role("admin", "dept_admin")
     if guard:
         return guard
+    current = current_user()
     target = get_user_by_id(user_id)
     if not target or target["role"] == "admin":
         flash("Cannot delete this account.", "danger")
+        return redirect(url_for("admin", active_tab="users"))
+    # dept_admin can only delete accounts in their dept
+    if current["role"] == "dept_admin" and target["department_id"] != current["department_id"]:
+        flash("Access denied.", "danger")
         return redirect(url_for("admin", active_tab="users"))
     delete_user(user_id)
     flash("User deleted.", "success")
@@ -547,6 +622,237 @@ def api_analyze():
 
 
 # ------------------------------------------------------------------ #
+# Coordinator routes
+# ------------------------------------------------------------------ #
+
+@app.route("/coordinator")
+def coordinator_dashboard():
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    dept_id = user["department_id"]
+    active_tab = request.args.get("active_tab", "groups")
+
+    groups   = get_groups_by_dept(dept_id)
+    research = get_research_by_dept_with_submitter(dept_id)
+    programs = get_all_programs(dept_id)
+
+    # Attach submission count to each group
+    for g in groups:
+        g["sub_count"] = count_submissions_by_group(g["id"])
+
+    return render_template(
+        "coordinator.html",
+        user=user,
+        groups=groups,
+        research=research,
+        programs=programs,
+        active_tab=active_tab,
+    )
+
+
+@app.route("/coordinator/groups/add", methods=["POST"])
+def coordinator_add_group():
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    dept_id = user["department_id"]
+
+    username    = request.form.get("username", "").strip()
+    password    = request.form.get("password", "").strip()
+    prog_id_str = request.form.get("program_id", "").strip()
+    group_name  = request.form.get("group_name", "").strip()
+    team_leader = request.form.get("team_leader", "").strip()
+    # members: comma-separated names
+    raw_members = request.form.get("members", "").strip()
+    members_list = [m.strip() for m in raw_members.split(",") if m.strip()]
+    adviser     = request.form.get("adviser", "").strip()
+
+    if not username or not password or not group_name or not team_leader:
+        flash("Username, password, group name, and team leader are required.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+    import json as _json
+    try:
+        add_group_user(
+            username, password, dept_id,
+            int(prog_id_str) if prog_id_str else None,
+            group_name, team_leader,
+            _json.dumps(members_list), adviser,
+        )
+        flash(f'Group account "{username}" created.', "success")
+    except Exception:
+        flash("Username already exists or invalid input.", "danger")
+    return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+
+@app.route("/coordinator/groups/edit/<int:group_id>", methods=["POST"])
+def coordinator_edit_group(group_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    target = get_user_by_id(group_id)
+    if not target or target["role"] != "student" or target["department_id"] != user["department_id"]:
+        flash("Group not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+    username    = request.form.get("username", "").strip()
+    prog_id_str = request.form.get("program_id", "").strip()
+    group_name  = request.form.get("group_name", "").strip()
+    team_leader = request.form.get("team_leader", "").strip()
+    raw_members = request.form.get("members", "").strip()
+    members_list = [m.strip() for m in raw_members.split(",") if m.strip()]
+    adviser     = request.form.get("adviser", "").strip()
+
+    import json as _json
+    try:
+        update_group(
+            group_id, username,
+            int(prog_id_str) if prog_id_str else None,
+            group_name, team_leader,
+            _json.dumps(members_list), adviser,
+        )
+        flash("Group updated.", "success")
+    except Exception:
+        flash("Update failed. Username may already be taken.", "danger")
+    return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+
+@app.route("/coordinator/groups/delete/<int:group_id>", methods=["POST"])
+def coordinator_delete_group(group_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    target = get_user_by_id(group_id)
+    if not target or target["role"] != "student" or target["department_id"] != user["department_id"]:
+        flash("Group not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+    delete_user(group_id)
+    flash("Group account deleted.", "success")
+    return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+
+@app.route("/coordinator/groups/reset-password/<int:group_id>", methods=["POST"])
+def coordinator_reset_group_password(group_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    target = get_user_by_id(group_id)
+    if not target or target["role"] != "student" or target["department_id"] != user["department_id"]:
+        flash("Group not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+    new_pw = request.form.get("password", "").strip()
+    if not new_pw:
+        flash("Password is required.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+    update_user_password(group_id, new_pw)
+    flash("Password reset successfully.", "success")
+    return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+
+@app.route("/coordinator/research/approve/<int:entry_id>", methods=["POST"])
+def coordinator_approve(entry_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    entry = get_research_by_id(entry_id)
+    if not entry or entry.get("department_id") != user["department_id"]:
+        flash("Research entry not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
+
+    set_research_status(entry_id, "Approved")
+    flash("Research proposal approved.", "success")
+    return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
+
+
+@app.route("/coordinator/research/reject/<int:entry_id>", methods=["POST"])
+def coordinator_reject(entry_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    entry = get_research_by_id(entry_id)
+    if not entry or entry.get("department_id") != user["department_id"]:
+        flash("Research entry not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
+
+    set_research_status(entry_id, "Rejected")
+    flash("Research proposal rejected.", "success")
+    return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
+
+
+# ------------------------------------------------------------------ #
+# Student group — submit proposal
+# ------------------------------------------------------------------ #
+
+@app.route("/submit", methods=["POST"])
+def submit_proposal():
+    guard = require_role("student")
+    if guard:
+        return guard
+
+    user = current_user()
+    dept_id = user.get("department_id")
+    prog_id = user.get("program_id")
+
+    # Enforce max 3 proposals per group
+    current_count = count_submissions_by_group(user["id"])
+    if current_count >= 3:
+        flash("Your group has already reached the 3-proposal limit.", "danger")
+        return redirect(url_for("index"))
+
+    title      = request.form.get("title", "").strip()
+    objectives = request.form.get("objectives", "").strip()
+    scope      = request.form.get("scope", "").strip()
+
+    if not title or not objectives or not scope:
+        flash("Title, objectives, and scope are required to submit.", "danger")
+        return redirect(url_for("index"))
+
+    try:
+        year = int(request.form.get("year", "2026"))
+    except ValueError:
+        year = 2026
+
+    submit_research(title, objectives, scope, year, dept_id, prog_id, user["id"])
+    flash(f"Proposal submitted successfully! ({current_count + 1}/3 proposals used)", "success")
+    return redirect(url_for("index"))
+
+
+# ------------------------------------------------------------------ #
+# History / logs route
+# ------------------------------------------------------------------ #
+
+@app.route("/history")
+def history():
+    guard = require_login()
+    if guard:
+        return guard
+    user = current_user()
+    if user["role"] in ("admin", "dept_admin"):
+        checks = get_all_checks(limit=300)
+    else:
+        checks = get_checks_by_user(user["id"], limit=100)
+    return render_template("history.html", user=user, checks=checks)
+
+
+# ------------------------------------------------------------------ #
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5000, use_reloader=False)
+

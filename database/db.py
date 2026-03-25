@@ -81,6 +81,46 @@ def init_db():
         """
     )
 
+    # ── Check history / logs ─────────────────────────────────────────
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS checks (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER,
+            title      TEXT    NOT NULL,
+            objectives TEXT,
+            dept_id    INTEGER,
+            verdict    TEXT,
+            top_score  REAL,
+            checked_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+            FOREIGN KEY (user_id)  REFERENCES users(id)       ON DELETE SET NULL,
+            FOREIGN KEY (dept_id)  REFERENCES departments(id) ON DELETE SET NULL
+        )
+        """
+    )
+
+    conn.commit()
+
+    # ── Column migrations (safe: add only if missing) ─────────────────
+    cur.execute("PRAGMA table_info(users)")
+    user_cols = {r[1] for r in cur.fetchall()}
+    for col, typedef in [
+        ("group_name",   "TEXT"),
+        ("team_leader",  "TEXT"),
+        ("members",      "TEXT"),   # JSON array of member names
+        ("adviser",      "TEXT"),
+    ]:
+        if col not in user_cols:
+            cur.execute(f"ALTER TABLE users ADD COLUMN {col} {typedef}")
+
+    cur.execute("PRAGMA table_info(research)")
+    research_cols = {r[1] for r in cur.fetchall()}
+    if "submitted_by" not in research_cols:
+        cur.execute(
+            "ALTER TABLE research ADD COLUMN submitted_by INTEGER "
+            "REFERENCES users(id) ON DELETE SET NULL"
+        )
+
     conn.commit()
 
     # ── Seed STI West Negros University departments & programs ────────
@@ -363,18 +403,20 @@ def get_research_by_id(entry_id: int) -> dict | None:
     return dict(row) if row else None
 
 
-def add_research(title, objectives, scope, year, status, dept_id, prog_id) -> int:
+def add_research(title, objectives, scope, year, status, dept_id, prog_id,
+                 submitted_by=None) -> int:
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
         """
         INSERT INTO research
-            (title, objectives, scope, year, status, department_id, program_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+            (title, objectives, scope, year, status, department_id, program_id, submitted_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (title, objectives, scope, year, status,
          dept_id if dept_id else None,
-         prog_id if prog_id else None),
+         prog_id if prog_id else None,
+         submitted_by),
     )
     conn.commit()
     new_id = cur.lastrowid
@@ -439,6 +481,7 @@ def get_all_users() -> list[dict]:
     cur.execute(
         """
         SELECT u.id, u.username, u.role, u.department_id, u.program_id,
+               u.group_name, u.team_leader, u.members, u.adviser,
                d.name AS department_name, p.name AS program_name
         FROM users u
         LEFT JOIN departments d ON u.department_id = d.id
@@ -488,6 +531,180 @@ def update_user_password(user_id: int, new_password: str):
     cur.execute("UPDATE users SET password=? WHERE id=?", (new_password, user_id))
     conn.commit()
     conn.close()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# COORDINATOR / GROUP helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def get_groups_by_dept(dept_id: int) -> list[dict]:
+    """Return all student-group accounts in a department."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT u.id, u.username, u.group_name, u.team_leader, u.members, u.adviser,
+               u.department_id, u.program_id, p.name AS program_name
+        FROM users u
+        LEFT JOIN programs p ON u.program_id = p.id
+        WHERE u.role = 'student' AND u.department_id = ?
+        ORDER BY u.group_name
+        """,
+        (dept_id,),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def add_group_user(username: str, password: str, dept_id: int,
+                   prog_id: int | None, group_name: str,
+                   team_leader: str, members_json: str, adviser: str) -> int:
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO users
+            (username, password, role, department_id, program_id,
+             group_name, team_leader, members, adviser)
+        VALUES (?, ?, 'student', ?, ?, ?, ?, ?, ?)
+        """,
+        (username, password, dept_id, prog_id if prog_id else None,
+         group_name, team_leader, members_json, adviser),
+    )
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id
+
+
+def update_group(user_id: int, username: str, prog_id: int | None,
+                  group_name: str, team_leader: str,
+                  members_json: str, adviser: str):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE users
+        SET username=?, program_id=?, group_name=?, team_leader=?, members=?, adviser=?
+        WHERE id=?
+        """,
+        (username, prog_id if prog_id else None,
+         group_name, team_leader, members_json, adviser, user_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def count_submissions_by_group(user_id: int) -> int:
+    """Count how many proposals this group has submitted."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT COUNT(*) FROM research WHERE submitted_by = ?", (user_id,)
+    )
+    count = cur.fetchone()[0]
+    conn.close()
+    return count
+
+
+def submit_research(title: str, objectives: str, scope: str,
+                    year: int, dept_id: int, prog_id: int | None,
+                    submitted_by: int) -> int:
+    """Insert a proposal with status='Pending', returning its id."""
+    return add_research(title, objectives, scope, year, "Pending",
+                        dept_id, prog_id, submitted_by=submitted_by)
+
+
+def set_research_status(entry_id: int, status: str):
+    """Update just the status field of a research entry."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("UPDATE research SET status=? WHERE id=?", (status, entry_id))
+    conn.commit()
+    conn.close()
+
+
+def get_research_by_dept_with_submitter(dept_id: int) -> list[dict]:
+    """Research entries for a dept, including submitter group name."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT r.*,
+               d.name  AS department_name,
+               p.name  AS program_name,
+               u.group_name AS submitter_group
+        FROM research r
+        LEFT JOIN departments d ON r.department_id = d.id
+        LEFT JOIN programs    p ON r.program_id    = p.id
+        LEFT JOIN users       u ON r.submitted_by  = u.id
+        WHERE r.department_id = ?
+        ORDER BY r.year DESC, r.id DESC
+        """,
+        (dept_id,),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+# ══════════════════════════════════════════════════════════════════════
+# CHECK HISTORY helpers
+# ══════════════════════════════════════════════════════════════════════
+
+def log_check(user_id: int | None, title: str, objectives: str,
+             dept_id: int | None, verdict: str, top_score: float):
+    conn = get_connection()
+    cur  = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO checks (user_id, title, objectives, dept_id, verdict, top_score)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, title, objectives, dept_id, verdict, round(top_score, 2)),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_checks_by_user(user_id: int, limit: int = 20) -> list[dict]:
+    conn = get_connection()
+    cur  = conn.cursor()
+    cur.execute(
+        """
+        SELECT c.*, d.name AS dept_name
+        FROM checks c
+        LEFT JOIN departments d ON c.dept_id = d.id
+        WHERE c.user_id = ?
+        ORDER BY c.id DESC
+        LIMIT ?
+        """,
+        (user_id, limit),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_all_checks(limit: int = 200) -> list[dict]:
+    """All checks across all users — for admin history view."""
+    conn = get_connection()
+    cur  = conn.cursor()
+    cur.execute(
+        """
+        SELECT c.*, d.name AS dept_name, u.username
+        FROM checks c
+        LEFT JOIN departments d ON c.dept_id  = d.id
+        LEFT JOIN users       u ON c.user_id  = u.id
+        ORDER BY c.id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    )
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
 
 
 # Legacy: used in some templates for plain text lists

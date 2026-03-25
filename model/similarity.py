@@ -94,7 +94,7 @@ def _detect_dept_abbr(dept_name: str) -> str:
 def agenda_boost_score(score: float, query_text: str, dept_name: str) -> tuple[float, list[str]]:
     """
     Apply a score boost (+1% per matched keyword, capped at +5%) when the
-    query aligns with the department's STI WNU Research Agenda.
+    query aligns with the department's Research Agenda.
     Returns (boosted_score, matched_keywords).
     """
     if not dept_name:
@@ -193,7 +193,7 @@ def generate_title_recommendations(
 ) -> list[dict]:
     """
     Generate 5 complete ready-to-use title suggestions when similarity is
-    Duplicate or Highly Similar, grounded in the STI WNU Research Agenda.
+    Duplicate or Highly Similar, grounded in the department's Research Agenda.
     Returns list[dict] where each dict has {title, reason}.
     Suggestions that already exist in the database are automatically excluded.
     """
@@ -255,6 +255,22 @@ def generate_title_recommendations(
             inferred_method = cict_method if dept_abbr == "CICT" else general_method
             break
 
+    # ── Guard: if method echoes the title's own domain words, substitute a novel tech ─
+    # e.g. "Automated Student Information System" for an enrollment title is circular.
+    _novel_tech = {
+        "CICT": "Deep Learning",
+        "CBMA": "Machine Learning Analytics",
+        "CCJE": "Big Data Analytics",
+        "CED":  "AI-Driven Adaptive Learning",
+        "CoE":  "Machine Learning Optimization",
+        "CHTM": "Data-Driven Service Analytics",
+        "CAS":  "Computational Social Analysis",
+    }
+    _m_words = set(inferred_method.lower().split()) - stop - {"system", "model", "based"}
+    _t_words  = set(title_lower.split()) - stop
+    if _m_words & _t_words:  # shared word → method is just the title renamed
+        inferred_method = _novel_tech.get(dept_abbr, "Deep Learning and Predictive Analytics")
+
     # ── Infer target scope from objectives + title ───────────────────────
     scope_map = [
         ("student",      "for Undergraduate Students"),
@@ -274,22 +290,46 @@ def generate_title_recommendations(
         ("graduate",     "for Graduate Students"),
         ("senior high",  "for Senior High School Students"),
     ]
-    dept_scope_defaults = {
-        "CICT": "for BSCS and BSIT Students at STI West Negros University",
-        "CBMA": "for Micro-Finance Institutions in Negros Occidental",
-        "CCJE": "in Local Government Units of Bacolod City",
-        "CED":  "for K-12 Teachers in DepEd Negros Occidental",
-        "CoE":  "for Infrastructure Projects in Western Visayas",
-        "CHTM": "for Beach Resort Establishments in Negros Occidental",
-        "CAS":  "among Indigenous Communities in Western Visayas",
-    }
+    # ── Detect primary scope from input, then fan out to 4 different sectors ─
+    # Each of the 5 candidates must target a DIFFERENT population/industry.
+    # Candidate 0 uses the detected scope; candidates 1-4 pull from a diverse
+    # cross-sector pool that is guaranteed to differ from each other and from
+    # the detected scope.
+    _cross_sector_pool = [
+        "in Higher Education Institutions",
+        "for Government and Public Sector Organizations",
+        "in the Healthcare and Allied Medical Industry",
+        "for Business Enterprises and Corporate Settings",
+        "in Community-Based and Non-Profit Organizations",
+        "for Small and Medium Enterprises",
+        "in K-12 and Basic Education Institutions",
+        "in Local Government Units",
+        "for Information Technology and Software Practitioners",
+        "in Manufacturing and Industrial Settings",
+        "in the Retail and Service Industry",
+        "for Law Enforcement and Public Safety Agencies",
+        "in Agricultural and Rural Development Settings",
+        "for Hospitality and Tourism Establishments",
+        "in Transportation and Logistics Organizations",
+    ]
     scope_suffix = None
     for hint, suffix in scope_map:
         if hint in combined_input:
             scope_suffix = suffix
             break
     if not scope_suffix:
-        scope_suffix = dept_scope_defaults.get(dept_abbr, "in Higher Education Institutions")
+        scope_suffix = {
+            "CICT": "in Higher Education Institutions",
+            "CBMA": "for Small and Medium Enterprises",
+            "CCJE": "in Local Government and Law Enforcement Settings",
+            "CED":  "in K-12 and Basic Education Institutions",
+            "CoE":  "in Engineering and Infrastructure Settings",
+            "CHTM": "for Hospitality and Tourism Establishments",
+            "CAS":  "in Community-Based Settings",
+        }.get(dept_abbr, "in Higher Education Institutions")
+    # Build scope_variants: slot 0 = detected/default scope, slots 1-4 = distinct sectors
+    _other_scopes = [s for s in _cross_sector_pool if s.lower() != scope_suffix.lower()]
+    scope_variants = [scope_suffix] + _other_scopes[:4]
 
     # ── Academic modifier from objectives ────────────────────────────────
     modifier = "Integrated"
@@ -306,68 +346,136 @@ def generate_title_recommendations(
     elif dept_abbr == "CHTM":
         modifier = "Technology-Assisted"
 
+    # ── Strip generic nouns to get the pure semantic topic ───────────────
+    generic_nouns = {
+        "system", "application", "platform", "tool", "framework", "model",
+        "management", "monitoring", "tracking", "information", "automated",
+        "smart", "online", "web", "mobile", "digital", "integrated",
+        "computerized", "electronic", "advanced", "based", "using",
+        "approach", "study", "analysis", "design", "development",
+    }
+
+    def _is_generic_word(w):
+        wl = w.lower()
+        if wl in generic_nouns or wl in stop:
+            return True
+        # Decompose hyphenated compounds like "Web-Based", "Cloud-Based":
+        # filter only if ALL parts are generic/short (e.g. web+based → both generic)
+        parts = wl.split('-')
+        if len(parts) > 1:
+            return all(p in generic_nouns or p in stop or len(p) <= 2 for p in parts)
+        return False
+
+    content_words = [
+        w for w in proposed_title.split()
+        if w.lower() not in stop and len(w) > 3
+    ]
+    topic_words = [w for w in content_words if not _is_generic_word(w)]
+    topic = " ".join(topic_words[:3]) if topic_words else " ".join(content_words[:3])
+    if not topic:
+        topic = proposed_title
+
     # ── Pivot agenda keyword not yet used ────────────────────────────────
     unused_novel = [
         k for k in agenda_kws
         if k not in combined_input and k not in combined_similar
     ]
-    pivot_kw = unused_novel[0] if unused_novel else (agenda_kws[0] if agenda_kws else "")
-    content_words = [
-        w for w in proposed_title.split()
-        if w.lower() not in stop and len(w) > 3
-    ]
-    core = " ".join(content_words[:4]) if content_words else proposed_title
+    pivot_kw = unused_novel[0] if unused_novel else ""
 
-    # ── Build 5 complete ready-to-use title suggestions ──────────────────
+    # ── System noun variety per dept ─────────────────────────────────────
+    sys_nouns = {
+        "CICT": ["System",    "Framework",  "Model",    "Platform",   "Application"],
+        "CBMA": ["Framework", "Model",      "System",   "Tool",       "Dashboard"],
+        "CCJE": ["Model",     "System",     "Framework","Tool",       "Database"],
+        "CED":  ["System",    "Framework",  "Platform", "Tool",       "Environment"],
+        "CoE":  ["System",    "Model",      "Framework","Design",     "Prototype"],
+        "CHTM": ["System",    "Framework",  "Platform", "Service",    "Tool"],
+        "CAS":  ["Study",     "Framework",  "Analysis", "Model",      "Assessment"],
+    }
+    sn = sys_nouns.get(dept_abbr, ["System", "Framework", "Model", "Platform", "Tool"])
+
+    def _art(word):
+        """Return 'An' before vowel-starting words, 'A' otherwise."""
+        return "An" if word and word[0].lower() in "aeiou" else "A"
+
+    # ── 5 structurally distinct titles — each a different research angle ─
+    # scope_variants[0..4] ensures every suggestion targets a different audience
     candidates = [
         {
-            "title": f"{proposed_title} Using {inferred_method}",
+            "title": f"{_art(inferred_method)} {inferred_method} Approach to {topic.title()} {scope_variants[0]}",
             "reason": (
-                f"Names the methodology explicitly ({inferred_method}) — "
-                "adds academic precision and distinguishes the work from existing generalized studies."
+                f"Leads with the method ({inferred_method}) rather than the system name — "
+                "reframes from 'building a system' to 'applying a technique', which "
+                "examiners treat as a distinct and separate study."
             ),
         },
         {
-            "title": f"{proposed_title} {scope_suffix}",
+            "title": f"Predictive {topic.title()} Analytics Using {inferred_method} {scope_variants[1]}",
             "reason": (
-                "Narrows the target population and setting, reducing topical overlap "
-                "with existing research covering the same subject broadly."
-            ),
-        },
-        {
-            "title": f"An {modifier} {proposed_title}",
-            "reason": (
-                f"The prefix '{modifier}' signals a specific academic contribution "
-                "and highlights what makes this study different from existing work."
-            ),
-        },
-        {
-            "title": f"An {modifier} {proposed_title} Using {inferred_method}",
-            "reason": (
-                "Combines a differentiating academic modifier with an explicit methodology "
-                "— the most direct way to distinguish from closely matching existing research."
+                "Shifts the angle from operational (monitoring/tracking) to analytical "
+                "(discovering patterns and predicting outcomes) — clearly different from "
+                "any existing management or tracking system in the database."
             ),
         },
         {
             "title": (
-                f"{pivot_kw.title()}-Based {core}"
-                if pivot_kw
-                else f"An {modifier} {proposed_title} {scope_suffix}"
+                f"{pivot_kw.title()}-Enhanced {topic.title()} {sn[2]} {scope_variants[2]}"
+                if pivot_kw else
+                f"{_art(modifier)} {modifier} {topic.title()} {sn[2]} Using {inferred_method} {scope_variants[2]}"
             ),
             "reason": (
                 (
-                    f"Pivots the research focus to '{pivot_kw}' — a "
-                    f"{dept_abbr} Research Agenda topic not yet covered by any similar "
-                    "entry in the database, making this work genuinely novel."
+                    f"Introduces '{pivot_kw}' — a {dept_abbr} Research Agenda topic "
+                    "not yet covered by any similar entry — making the study genuinely "
+                    "novel while staying within the same subject domain."
                 )
-                if pivot_kw
-                else (
-                    "Combines all three differentiators (modifier, methodology, and scope) "
-                    "to create the most uniquely positioned version of your title."
+                if pivot_kw else
+                (
+                    f"Applies the '{modifier}' academic lens to the core topic with an "
+                    "explicit method, positioning the work as an advancement over existing studies."
                 )
             ),
         },
+        {
+            "title": (
+                f"An Intelligent Decision Support {sn[0]} for "
+                f"{topic.title()} Management {scope_variants[3]}"
+            ),
+            "reason": (
+                "Reframes the research as a decision-support tool — broadening academic "
+                "impact while keeping the same domain. Structurally distinct from any "
+                "monitoring, enrollment, or tracking system in the database."
+            ),
+        },
+        {
+            "title": f"{_art(modifier)} {modifier} {inferred_method}-Based {topic.title()} {sn[4]} {scope_variants[4]}",
+            "reason": (
+                f"Uses '{modifier}' as an academic qualifier with the methodology as a "
+                "compound adjective — signals both novelty and technical depth in a "
+                "title structure not present in any existing similar entry."
+            ),
+        },
     ]
+
+    # ── SBERT-guided re-ranking: surface suggestions most distinct from ─
+    # existing similar titles. Uses the same semantic model already loaded
+    # so there is no extra cost. Candidates with the lowest avg similarity
+    # to the top-3 similar titles are ranked first (most novel first).
+    if similar_titles:
+        try:
+            _m        = get_model()
+            cand_texts = [c["title"] for c in candidates]
+            ref_texts  = similar_titles[:3]
+            all_enc    = _m.encode(cand_texts + ref_texts, convert_to_numpy=True)
+            cand_enc   = all_enc[:len(cand_texts)]
+            ref_enc    = all_enc[len(cand_texts):]
+            sims       = cosine_similarity(cand_enc, ref_enc).mean(axis=1)
+            # Ascending sort: most semantically distinct candidate goes first
+            candidates = [c for c, _ in sorted(
+                zip(candidates, sims), key=lambda x: x[1]
+            )]
+        except Exception:
+            pass  # fall back to template order if model unavailable
 
     # Remove any suggestion that already exists in the database
     recs = [
@@ -375,7 +483,7 @@ def generate_title_recommendations(
         if c["title"].strip().lower() not in existing_normalized
     ]
 
-    return recs
+    return recs[:5]
 
 
 def analyze(

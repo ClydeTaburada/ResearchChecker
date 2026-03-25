@@ -87,9 +87,14 @@
       <a class="nav-link {% if active_tab == 'programs' %}active{% endif %}"
          href="{{ url_for('admin', active_tab='programs') }}"><i class="bi bi-mortarboard me-1"></i>Programs</a>
     </li>
+    {% endif %}
+    {% if user.role in ('admin', 'dept_admin') %}
     <li class="nav-item">
       <a class="nav-link {% if active_tab == 'users' %}active{% endif %}"
-         href="{{ url_for('admin', active_tab='users') }}"><i class="bi bi-people-fill me-1"></i>Dept Admins</a>
+         href="{{ url_for('admin', active_tab='users') }}">
+        <i class="bi bi-people-fill me-1"></i>
+        {% if user.role == 'admin' %}Dept Admins{% else %}Coordinators{% endif %}
+      </a>
     </li>
     {% endif %}
   </ul>
@@ -461,12 +466,15 @@
 {% endif %}<!-- end programs tab -->
 
 <!-- ===================== USERS TAB ===================== -->
-{% if active_tab == 'users' and user.role == 'admin' %}
+{% if active_tab == 'users' and user.role in ('admin', 'dept_admin') %}
 <div class="row g-4">
   <div class="col-lg-8">
     <div class="card border-0 shadow-sm rounded-4">
       <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
-        <h6 class="mb-0 fw-semibold"><i class="bi bi-people-fill me-2"></i>Department Admin Accounts</h6>
+        <h6 class="mb-0 fw-semibold">
+          <i class="bi bi-people-fill me-2"></i>
+          {% if user.role == 'admin' %}Department Admin &amp; Coordinator Accounts{% else %}Coordinator Accounts{% endif %}
+        </h6>
       </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0" id="usersTable">
@@ -481,17 +489,19 @@
           </thead>
           <tbody>
             {% for u in all_users %}
-            {% if u.role != 'admin' %}
+            {% if u.role not in ('admin', 'student') and (user.role == 'admin' or u.role == 'coordinator') %}
             <tr>
               <td class="text-muted">#{{ u.id }}</td>
               <td class="fw-semibold">{{ u.username }}</td>
               <td>
                 {% if u.role == 'dept_admin' %}
                   <span class="badge bg-warning text-dark"><i class="bi bi-shield-fill me-1"></i>Dept Admin</span>
+                {% elif u.role == 'coordinator' %}
+                  <span class="badge bg-info text-dark"><i class="bi bi-person-badge-fill me-1"></i>Coordinator</span>
                 {% elif u.role == 'panelist' %}
                   <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Panelist</span>
                 {% else %}
-                  <span class="badge bg-success"><i class="bi bi-mortarboard-fill me-1"></i>Student</span>
+                  <span class="badge bg-secondary">{{ u.role.title() }}</span>
                 {% endif %}
               </td>
               <td>{{ (u.department_name or '—').split(' – ')[0] }}</td>
@@ -515,7 +525,7 @@
             </tr>
             {% endif %}
             {% else %}
-            <tr><td colspan="5" class="text-center text-muted py-3">No user accounts found.</td></tr>
+            <tr><td colspan="5" class="text-center text-muted py-3">No accounts found.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -524,20 +534,31 @@
   </div>
   <div class="col-lg-4">
     <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-warning text-dark rounded-top-4 py-3 px-4">
-        <h6 class="mb-0 fw-semibold"><i class="bi bi-person-plus-fill me-2"></i>Create Dept Admin</h6>
+      <div class="card-header bg-info text-white rounded-top-4 py-3 px-4">
+        <h6 class="mb-0 fw-semibold">
+          <i class="bi bi-person-plus-fill me-2"></i>
+          {% if user.role == 'admin' %}Create Account{% else %}Create Coordinator{% endif %}
+        </h6>
       </div>
       <div class="card-body p-4">
         <form method="POST" action="{{ url_for('add_user_route') }}">
           <div class="mb-3">
             <label class="form-label fw-semibold">Username <span class="text-danger">*</span></label>
             <input type="text" class="form-control" name="username"
-                   placeholder="e.g., cict_admin" required />
+                   placeholder="e.g., cict_coordinator" required />
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">Password <span class="text-danger">*</span></label>
             <input type="password" class="form-control" name="password"
                    placeholder="Set a strong password" required />
+          </div>
+          {% if user.role == 'admin' %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Role <span class="text-danger">*</span></label>
+            <select class="form-select" name="role" required>
+              <option value="dept_admin">Dept Admin</option>
+              <option value="coordinator">Coordinator</option>
+            </select>
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">Department <span class="text-danger">*</span></label>
@@ -548,8 +569,14 @@
               {% endfor %}
             </select>
           </div>
-          <button type="submit" class="btn btn-warning w-100 fw-semibold text-dark">
-            <i class="bi bi-person-plus-fill me-1"></i>Create Dept Admin
+          {% else %}
+          {# dept_admin: role is forced to coordinator, dept is locked #}
+          <input type="hidden" name="role" value="coordinator">
+          <input type="hidden" name="department_id" value="{{ user.department_id }}">
+          {% endif %}
+          <button type="submit" class="btn btn-info w-100 fw-semibold text-white">
+            <i class="bi bi-person-plus-fill me-1"></i>
+            {% if user.role == 'admin' %}Create Account{% else %}Create Coordinator{% endif %}
           </button>
         </form>
       </div>
