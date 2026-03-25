@@ -50,15 +50,38 @@ from database.db import (
     submit_research,
     set_research_status,
     get_research_by_dept_with_submitter,
+    # panelist assignment helpers
+    get_panelists_by_dept,
+    assign_group_panelists,
+    get_group_panelists,
+    get_assigned_groups_for_panelist,
+    # student group helpers
+    get_submissions_by_group,
+    update_proposal_comment,
+    update_proposal_details,
+    update_group_profile,
     # check history helpers
     log_check,
     get_checks_by_user,
     get_all_checks,
 )
-from model.similarity import analyze
+from model.similarity import analyze, compute_rejection_risk
+from werkzeug.security import check_password_hash
+from database.db import get_rejected_research
+import json as _json
 
 app = Flask(__name__)
 app.secret_key = "nlp_similarity_secret_key_2024"
+
+# Jinja2 custom filters
+@app.template_filter('from_json')
+def from_json_filter(value):
+    if not value:
+        return []
+    try:
+        return _json.loads(value)
+    except Exception:
+        return []
 
 # Initialise the database when the app starts
 with app.app_context():
@@ -106,7 +129,17 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
         user = get_user(username)
-        if user and user["password"] == password:
+        # Support hashed passwords and legacy plaintext (auto-upgrades on login)
+        password_ok = False
+        if user:
+            stored = user["password"]
+            if stored.startswith("pbkdf2:") or stored.startswith("scrypt:"):
+                password_ok = check_password_hash(stored, password)
+            else:
+                password_ok = (stored == password)
+                if password_ok:
+                    update_user_password(user["id"], password)
+        if user and password_ok:
             session["user"] = {
                 "id": user["id"],
                 "username": user["username"],
@@ -115,12 +148,18 @@ def login():
                 "department_name": user.get("department_name") or "",
                 "program_id": user["program_id"],
                 "program_name": user.get("program_name") or "",
+                "group_name": user.get("group_name") or "",
+                "team_leader": user.get("team_leader") or "",
+                "members": user.get("members") or "[]",
+                "adviser": user.get("adviser") or "",
             }
             flash(f"Welcome, {username}! Logged in as {user['role'].title()}.", "success")
             if user["role"] in ("admin", "dept_admin"):
                 return redirect(url_for("admin"))
             if user["role"] == "coordinator":
                 return redirect(url_for("coordinator_dashboard"))
+            if user["role"] == "panelist":
+                return redirect(url_for("panelist_dashboard"))
             return redirect(url_for("index"))
         else:
             flash("Invalid username or password.", "danger")
@@ -143,16 +182,45 @@ def index():
     guard = require_login()
     if guard:
         return guard
+    import json as _json
     departments = get_all_dept_objects()
     user = current_user()
+
+    # Always reload fresh user data from DB so group fields are current
+    if user:
+        fresh = get_user_by_id(user["id"])
+        if fresh:
+            user = dict(user)
+            for field in ("group_name", "team_leader", "members", "adviser"):
+                user[field] = fresh.get(field) or ("[]" if field == "members" else "")
+
     programs = get_all_programs(user.get("department_id")) if user and user.get("department_id") else []
     recent_checks = get_checks_by_user(user["id"], limit=5) if user else []
+
+    # Student-specific data
+    group_submissions = []
+    group_members = []
+    sub_count = 0
+    if user and user["role"] == "student":
+        group_submissions = get_submissions_by_group(user["id"])
+        sub_count = len(group_submissions)
+        try:
+            group_members = _json.loads(user.get("members") or "[]")
+        except Exception:
+            group_members = []
+
     return render_template("index.html", user=user, departments=departments,
-                           programs=programs, recent_checks=recent_checks)
+                           programs=programs, recent_checks=recent_checks,
+                           group_submissions=group_submissions,
+                           group_members=group_members,
+                           sub_count=sub_count)
 
 
-@app.route("/analyze", methods=["POST"])
+@app.route("/analyze", methods=["GET", "POST"])
 def analyze_route():
+    if request.method == "GET":
+        return redirect(url_for("index"))
+
     guard = require_login()
     if guard:
         return guard
@@ -194,6 +262,15 @@ def analyze_route():
     result = analyze(proposed_title, proposed_objectives, proposed_scope, entries,
                      dept_name=dept_name, prog_name=prog_name)
 
+    # Rejection risk — compare proposed title against panel-rejected entries
+    rejection_risk = None
+    if dept_id:
+        rejected_entries = get_rejected_research(dept_id)
+        if rejected_entries:
+            rejection_risk = compute_rejection_risk(
+                proposed_title, proposed_objectives, proposed_scope, rejected_entries
+            )
+
     # Pass submission count for student groups
     sub_count = 0
     if user["role"] == "student":
@@ -224,6 +301,9 @@ def analyze_route():
         dept_id=dept_id,
         prog_id=prog_id,
         year_now=2026,
+        rejection_risk=rejection_risk,
+        top_score=round(top_score * 100, 1),
+        overall_color=result["overall"]["color"],
     )
 
 
@@ -513,13 +593,14 @@ def add_user_route():
     dept_id_str = request.form.get("department_id", "").strip()
     role = request.form.get("role", "dept_admin").strip()
 
-    # dept_admin can only create coordinators, locked to their own dept
+    # dept_admin can only create coordinators or panelists, locked to their own dept
     if current["role"] == "dept_admin":
-        role = "coordinator"
+        if role not in ("coordinator", "panelist"):
+            role = "coordinator"
         dept_id_str = str(current["department_id"])
 
-    # Only allow these two roles to be created this way
-    if role not in ("dept_admin", "coordinator"):
+    # Only allow these roles to be created this way
+    if role not in ("dept_admin", "coordinator", "panelist"):
         flash("Invalid role.", "danger")
         return redirect(url_for("admin", active_tab="users"))
 
@@ -638,10 +719,12 @@ def coordinator_dashboard():
     groups   = get_groups_by_dept(dept_id)
     research = get_research_by_dept_with_submitter(dept_id)
     programs = get_all_programs(dept_id)
+    panelists = get_panelists_by_dept(dept_id)
 
-    # Attach submission count to each group
+    # Attach submission count and panel assignments to each group
     for g in groups:
         g["sub_count"] = count_submissions_by_group(g["id"])
+        g["panelists"] = get_group_panelists(g["id"])
 
     return render_template(
         "coordinator.html",
@@ -649,6 +732,7 @@ def coordinator_dashboard():
         groups=groups,
         research=research,
         programs=programs,
+        panelists=panelists,
         active_tab=active_tab,
     )
 
@@ -762,6 +846,27 @@ def coordinator_reset_group_password(group_id):
     return redirect(url_for("coordinator_dashboard", active_tab="groups"))
 
 
+@app.route("/coordinator/groups/assign-panelists/<int:group_id>", methods=["POST"])
+def coordinator_assign_panelists(group_id):
+    guard = require_role("coordinator")
+    if guard:
+        return guard
+
+    user = current_user()
+    target = get_user_by_id(group_id)
+    if not target or target["role"] != "student" or target["department_id"] != user["department_id"]:
+        flash("Group not found or access denied.", "danger")
+        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+    chairman_id_str = request.form.get("chairman_id", "").strip()
+    member_ids = [int(v) for v in request.form.getlist("member_ids") if v.strip().isdigit()]
+    chairman_id = int(chairman_id_str) if chairman_id_str.isdigit() else None
+
+    assign_group_panelists(group_id, chairman_id, member_ids)
+    flash("Panel assigned successfully.", "success")
+    return redirect(url_for("coordinator_dashboard", active_tab="groups"))
+
+
 @app.route("/coordinator/research/approve/<int:entry_id>", methods=["POST"])
 def coordinator_approve(entry_id):
     guard = require_role("coordinator")
@@ -775,6 +880,9 @@ def coordinator_approve(entry_id):
         return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
 
     set_research_status(entry_id, "Approved")
+    comment = request.form.get("comment", "").strip()
+    if comment:
+        update_proposal_comment(entry_id, comment)
     flash("Research proposal approved.", "success")
     return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
 
@@ -792,6 +900,9 @@ def coordinator_reject(entry_id):
         return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
 
     set_research_status(entry_id, "Rejected")
+    comment = request.form.get("comment", "").strip()
+    if comment:
+        update_proposal_comment(entry_id, comment)
     flash("Research proposal rejected.", "success")
     return redirect(url_for("coordinator_dashboard", active_tab="submissions"))
 
@@ -819,9 +930,33 @@ def submit_proposal():
     title      = request.form.get("title", "").strip()
     objectives = request.form.get("objectives", "").strip()
     scope      = request.form.get("scope", "").strip()
+    revision_notes = request.form.get("revision_notes", "").strip()
 
     if not title or not objectives or not scope:
         flash("Title, objectives, and scope are required to submit.", "danger")
+        return redirect(url_for("index"))
+
+    # Server-side similarity guard: re-run analysis to prevent bypass
+    entries = get_all_research(dept_id=dept_id)
+    from model.similarity import analyze as _analyze
+    _result = _analyze(title, objectives, scope, entries)
+    _color = _result["overall"]["color"]
+    _top = max((r["score"] for r in _result["results"]), default=0.0) * 100
+
+    if _color == "danger":
+        flash(
+            f"Submission blocked: This title is a duplicate or highly similar "
+            f"({_top:.0f}% match) to an existing entry. Revise your title significantly before resubmitting.",
+            "danger",
+        )
+        return redirect(url_for("index"))
+
+    if _color == "warning" and not revision_notes:
+        flash(
+            f"Your title has moderate similarity ({_top:.0f}% match). "
+            "Please provide revision notes explaining how your study differs before submitting.",
+            "warning",
+        )
         return redirect(url_for("index"))
 
     try:
@@ -830,8 +965,122 @@ def submit_proposal():
         year = 2026
 
     submit_research(title, objectives, scope, year, dept_id, prog_id, user["id"])
+
+    # Attach revision notes as initial comment if provided
+    if revision_notes:
+        from database.db import get_submissions_by_group, update_proposal_comment
+        subs = get_submissions_by_group(user["id"])
+        if subs:
+            latest = subs[-1]
+            update_proposal_comment(latest["id"], f"[Student revision notes] {revision_notes}")
+
     flash(f"Proposal submitted successfully! ({current_count + 1}/3 proposals used)", "success")
     return redirect(url_for("index"))
+
+
+# ------------------------------------------------------------------ #
+# Student group management routes
+# ------------------------------------------------------------------ #
+
+@app.route("/group")
+def student_group_dashboard():
+    guard = require_role("student")
+    if guard:
+        return guard
+
+    import json as _json
+    from datetime import date
+    user = current_user()
+
+    # Always reload fresh data from DB
+    fresh = get_user_by_id(user["id"])
+    if fresh:
+        user = dict(user)
+        for field in ("group_name", "team_leader", "members", "adviser",
+                      "member_positions", "program_name", "department_name"):
+            user[field] = fresh.get(field) or ("[]" if field in ("members", "member_positions") else "")
+        if not user.get("program_name") and fresh.get("program_id"):
+            prog = get_program_by_id(fresh["program_id"])
+            user["program_name"] = prog["name"] if prog else ""
+
+    submissions = get_submissions_by_group(user["id"])
+    panel = get_group_panelists(user["id"])
+
+    # Build member_positions list; fall back to plain members if not set
+    try:
+        member_positions = _json.loads(user.get("member_positions") or "[]")
+    except Exception:
+        member_positions = []
+    if not member_positions:
+        try:
+            plain = _json.loads(user.get("members") or "[]")
+            member_positions = [{"name": m, "position": ""} for m in plain]
+        except Exception:
+            member_positions = []
+
+    active_tab = request.args.get("active_tab", "proposals")
+    return render_template(
+        "group.html",
+        user=user,
+        submissions=submissions,
+        panel=panel,
+        member_positions=member_positions,
+        active_tab=active_tab,
+        now=date.today().strftime("%B %d, %Y"),
+    )
+
+
+@app.route("/group/update-profile", methods=["POST"])
+def student_update_profile():
+    guard = require_role("student")
+    if guard:
+        return guard
+
+    import json as _json
+    user = current_user()
+    adviser = request.form.get("adviser", "").strip()
+    names     = request.form.getlist("member_name[]")
+    positions = request.form.getlist("member_position[]")
+    member_positions = [
+        {"name": n.strip(), "position": p.strip()}
+        for n, p in zip(names, positions) if n.strip()
+    ]
+    update_group_profile(user["id"], adviser, _json.dumps(member_positions))
+    flash("Group profile updated successfully.", "success")
+    return redirect(url_for("student_group_dashboard", active_tab="profile"))
+
+
+@app.route("/group/proposal/<int:entry_id>/update-details", methods=["POST"])
+def student_update_proposal_details(entry_id: int):
+    guard = require_role("student")
+    if guard:
+        return guard
+
+    # Ensure this proposal belongs to the current student
+    user = current_user()
+    subs = get_submissions_by_group(user["id"])
+    ids = [s["id"] for s in subs]
+    if entry_id not in ids:
+        flash("Not authorized to edit this proposal.", "danger")
+        return redirect(url_for("student_group_dashboard", active_tab="proposals"))
+
+    update_proposal_details(
+        entry_id=entry_id,
+        research_agenda=request.form.get("research_agenda", "").strip(),
+        research_gap=request.form.get("research_gap", "").strip(),
+        overview=request.form.get("overview", "").strip(),
+        purpose_statement=request.form.get("purpose_statement", "").strip(),
+        supporting_theories=request.form.get("supporting_theories", "").strip(),
+        supporting_literature=request.form.get("supporting_literature", "").strip(),
+        supporting_systems=request.form.get("supporting_systems", "").strip(),
+        references_text=request.form.get("references_text", "").strip(),
+        benefits=request.form.get("benefits", "").strip(),
+        limitations=request.form.get("limitations", "").strip(),
+        target_users=request.form.get("target_users", "").strip(),
+        sdgs=request.form.get("sdgs", "").strip(),
+    )
+    flash("Proposal details saved successfully.", "success")
+    return redirect(url_for("student_group_dashboard", active_tab="proposals"))
 
 
 # ------------------------------------------------------------------ #
@@ -849,6 +1098,111 @@ def history():
     else:
         checks = get_checks_by_user(user["id"], limit=100)
     return render_template("history.html", user=user, checks=checks)
+
+
+# ------------------------------------------------------------------ #
+# Panelist routes
+# ------------------------------------------------------------------ #
+
+@app.route("/panelist")
+def panelist_dashboard():
+    guard = require_role("panelist")
+    if guard:
+        return guard
+
+    user = current_user()
+    dept_id = user["department_id"]
+    active_tab = request.args.get("active_tab", "pending")
+
+    research = get_research_by_dept_with_submitter(dept_id)
+    dept = get_dept_by_id(dept_id) if dept_id else None
+    dept_name = dept["name"] if dept else ""
+    assigned_groups = get_assigned_groups_for_panelist(user["id"])
+
+    return render_template(
+        "panelist.html",
+        user=user,
+        research=research,
+        dept_name=dept_name,
+        active_tab=active_tab,
+        assigned_groups=assigned_groups,
+    )
+
+
+@app.route("/panelist/group/<int:group_id>")
+def panelist_group_view(group_id):
+    guard = require_role("panelist")
+    if guard:
+        return guard
+
+    user = current_user()
+
+    # Security: verify this panelist is actually assigned to the requested group
+    group_panel = get_group_panelists(group_id)
+    panelist_ids = [p["panelist_id"] for p in group_panel]
+    if user["id"] not in panelist_ids:
+        flash("You are not assigned to this group.", "danger")
+        return redirect(url_for("panelist_dashboard", active_tab="groups"))
+
+    group = get_user_by_id(group_id)
+    if not group or group.get("role") != "student":
+        flash("Group not found.", "danger")
+        return redirect(url_for("panelist_dashboard", active_tab="groups"))
+
+    prog = get_program_by_id(group["program_id"]) if group.get("program_id") else None
+    dept = get_dept_by_id(group["department_id"]) if group.get("department_id") else None
+    group = dict(group)
+    group["program_name"] = prog["name"] if prog else ""
+    group["department_name"] = dept["name"] if dept else ""
+
+    submissions = get_submissions_by_group(group_id)
+
+    return render_template(
+        "panelist_group.html",
+        user=user,
+        group=group,
+        submissions=submissions,
+    )
+
+
+@app.route("/panelist/research/approve/<int:entry_id>", methods=["POST"])
+def panelist_approve(entry_id):
+    guard = require_role("panelist")
+    if guard:
+        return guard
+
+    user = current_user()
+    entry = get_research_by_id(entry_id)
+    if not entry or entry.get("department_id") != user["department_id"]:
+        flash("Research entry not found or access denied.", "danger")
+        return redirect(url_for("panelist_dashboard", active_tab="pending"))
+
+    set_research_status(entry_id, "Approved")
+    comment = request.form.get("comment", "").strip()
+    if comment:
+        update_proposal_comment(entry_id, comment)
+    flash("Research proposal approved.", "success")
+    return redirect(url_for("panelist_dashboard", active_tab="pending"))
+
+
+@app.route("/panelist/research/reject/<int:entry_id>", methods=["POST"])
+def panelist_reject(entry_id):
+    guard = require_role("panelist")
+    if guard:
+        return guard
+
+    user = current_user()
+    entry = get_research_by_id(entry_id)
+    if not entry or entry.get("department_id") != user["department_id"]:
+        flash("Research entry not found or access denied.", "danger")
+        return redirect(url_for("panelist_dashboard", active_tab="pending"))
+
+    set_research_status(entry_id, "Rejected")
+    comment = request.form.get("comment", "").strip()
+    if comment:
+        update_proposal_comment(entry_id, comment)
+    flash("Research proposal rejected.", "success")
+    return redirect(url_for("panelist_dashboard", active_tab="pending"))
 
 
 # ------------------------------------------------------------------ #

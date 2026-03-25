@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Group Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+      <span class="badge bg-light text-primary ms-1 small">Student Group</span>
+    </a>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+        <i class="bi bi-mortarboard-fill text-success me-1"></i>{{ user.username }}
+      </span>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-search me-1"></i>Run Check
+      </a>
+      <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-clock-history me-1"></i>History
+      </a>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-box-arrow-right me-1"></i>Logout
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Flash Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3" role="alert">
+          {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Approval Sheet Header -->
+  <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+      <div class="row align-items-center g-3">
+        <div class="col-auto">
+          <div class="bg-primary text-white rounded-3 d-flex align-items-center justify-content-center" style="width:64px;height:64px;">
+            <i class="bi bi-journal-richtext fs-2"></i>
+          </div>
+        </div>
+        <div class="col">
+          <div class="text-muted small fw-semibold text-uppercase letter-spacing-1">
+            {{ (user.department_name or '').split(' – ')[0] }}
+          </div>
+          <h5 class="fw-bold mb-0">Capstone Title Proposal Approval Sheet</h5>
+          <div class="text-muted small">{{ user.program_name or '' }}</div>
+        </div>
+        <div class="col-auto d-flex gap-4 flex-wrap text-center border-start ps-4">
+          <div>
+            <div class="text-muted small">Group Name</div>
+            <div class="fw-bold">{{ user.group_name or '—' }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">Group Code</div>
+            <div class="fw-bold text-primary">{{ user.username }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">Date</div>
+            <div class="fw-bold">{{ now }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary badges -->
+      <div class="d-flex gap-2 flex-wrap mt-3">
+        {% set approved_ct = submissions | selectattr('status','equalto','Approved') | list | length %}
+        {% set rejected_ct = submissions | selectattr('status','equalto','Rejected') | list | length %}
+        {% set pending_ct  = submissions | selectattr('status','equalto','Pending')  | list | length %}
+        <span class="badge bg-success px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>{{ approved_ct }} Approved</span>
+        <span class="badge bg-danger px-3 py-2"><i class="bi bi-x-circle-fill me-1"></i>{{ rejected_ct }} Rejected</span>
+        <span class="badge bg-warning text-dark px-3 py-2"><i class="bi bi-hourglass-split me-1"></i>{{ pending_ct }} Pending</span>
+        <span class="badge bg-light text-dark border px-3 py-2"><i class="bi bi-journal-text me-1"></i>{{ submissions | length }}/3 Submitted</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'proposals' %}active{% endif %}"
+         href="{{ url_for('student_group_dashboard', active_tab='proposals') }}">
+        <i class="bi bi-journal-text me-1"></i>My Proposals
+        {% if pending_ct > 0 %}<span class="badge bg-warning text-dark ms-1">{{ pending_ct }}</span>{% endif %}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'panel' %}active{% endif %}"
+         href="{{ url_for('student_group_dashboard', active_tab='panel') }}">
+        <i class="bi bi-person-workspace me-1"></i>My Panel
+        {% if panel %}<span class="badge bg-primary ms-1">{{ panel | length }}</span>{% endif %}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'profile' %}active{% endif %}"
+         href="{{ url_for('student_group_dashboard', active_tab='profile') }}">
+        <i class="bi bi-people-fill me-1"></i>Group Profile
+      </a>
+    </li>
+  </ul>
+
+  <!-- ===== PROPOSALS TAB ===== -->
+  {% if active_tab == 'proposals' %}
+
+  {% if submissions %}
+  <div class="d-flex flex-column gap-5">
+    {% for s in submissions %}
+
+    {# Determine accent colour #}
+    {% if s.status == 'Approved' %}
+      {% set accent = '#198754' %}{% set accent_cls = 'success' %}
+    {% elif s.status == 'Rejected' %}
+      {% set accent = '#dc3545' %}{% set accent_cls = 'danger' %}
+    {% else %}
+      {% set accent = '#ffc107' %}{% set accent_cls = 'warning' %}
+    {% endif %}
+
+    <div class="card border-0 shadow rounded-4 overflow-hidden proposal-card-{{ accent_cls }}"
+         id="proposal-{{ s.id }}">
+
+      <!-- ── Card header: number + title + status + edit btn ── -->
+      <div class="card-header py-4 px-4 bg-white border-bottom">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div class="flex-grow-1">
+            <span class="badge bg-dark fw-semibold mb-2 px-3">
+              Proposed Capstone Title #{{ loop.index }}
+            </span>
+            <h4 class="fw-bold text-uppercase mb-1 lh-base">{{ s.title }}</h4>
+            <span class="text-muted small">{{ s.program_name or '' }}</span>
+          </div>
+          <div class="d-flex flex-column align-items-end gap-2">
+            <!-- Status badge -->
+            <span class="badge fs-6 px-3 py-2 bg-{{ accent_cls }}{% if accent_cls == 'warning' %} text-dark{% endif %}">
+              {% if s.status == 'Approved' %}✅ Approved
+              {% elif s.status == 'Rejected' %}❌ Rejected
+              {% else %}⏳ Pending{% endif %}
+            </span>
+            <!-- Edit Details button -->
+            <button class="btn btn-sm btn-outline-primary fw-semibold"
+                    data-bs-toggle="modal"
+                    data-bs-target="#editProposalModal"
+                    data-id="{{ s.id }}"
+                    data-num="{{ loop.index }}"
+                    data-title="{{ s.title | e }}"
+                    data-agenda="{{ s.research_agenda or '' | e }}"
+                    data-gap="{{ s.research_gap or '' | e }}"
+                    data-overview="{{ s.overview or '' | e }}"
+                    data-purpose="{{ s.purpose_statement or '' | e }}"
+                    data-theories="{{ s.supporting_theories or '' | e }}"
+                    data-literature="{{ s.supporting_literature or '' | e }}"
+                    data-systems="{{ s.supporting_systems or '' | e }}"
+                    data-references="{{ s.references_text or '' | e }}"
+                    data-objectives="{{ s.objectives or '' | e }}"
+                    data-benefits="{{ s.benefits or '' | e }}"
+                    data-scope="{{ s.scope or '' | e }}"
+                    data-limitations="{{ s.limitations or '' | e }}"
+                    data-targetusers="{{ s.target_users or '' | e }}"
+                    data-sdgs="{{ s.sdgs or '' | e }}">
+              <i class="bi bi-pencil-square me-1"></i>Edit Details
+            </button>
+          </div>
+        </div>
+
+        <!-- Status checkboxes (paper-form style) -->
+        <div class="d-flex gap-4 align-items-center mt-3 p-3 bg-light rounded-3 border">
+          <span class="fw-semibold text-muted small text-uppercase">Status:</span>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" disabled
+                   {% if s.status == 'Approved' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold text-success">Approved</label>
+          </div>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" disabled
+                   {% if s.status == 'Rejected' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold text-danger">Rejected</label>
+          </div>
+        </div>
+
+        <!-- Comments / Recommendations (from reviewer) -->
+        <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }}">
+          <div class="text-muted small fw-semibold mb-1">
+            <i class="bi bi-chat-quote-fill text-primary me-1"></i>Comments / Recommendations
+          </div>
+          {% if s.comments %}
+            <p class="mb-0">{{ s.comments }}</p>
+          {% else %}
+            <p class="mb-0 text-muted fst-italic small">No comments or recommendations yet.</p>
+          {% endif %}
+        </div>
+      </div><!-- /card-header -->
+
+      <!-- ── Body: all proposal detail sections ── -->
+      <div class="card-body px-4 py-4">
+        <div class="row g-4">
+
+          <!-- Research Agenda -->
+          <div class="col-md-6">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda
+              </div>
+              {% if s.research_agenda %}
+                <p class="mb-0">{{ s.research_agenda }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">e.g. Image Processing, Computer Vision, Game Development…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Research Gap -->
+          <div class="col-md-6">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-search text-warning me-1"></i>Research Gap
+              </div>
+              {% if s.research_gap %}
+                <p class="mb-0 preserve-lines">{{ s.research_gap }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">A problem not yet answered by existing studies…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Overview of Current State of Technology -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology
+              </div>
+              {% if s.overview %}
+                <p class="mb-0 preserve-lines">{{ s.overview }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Describe the existing technology landscape related to your study…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Purpose Statement -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement
+              </div>
+              {% if s.purpose_statement %}
+                <p class="mb-0 preserve-lines">{{ s.purpose_statement }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">The purpose of this thesis study is…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Theories -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-book-fill text-purple me-1"></i>Supporting Theories
+              </div>
+              <div class="text-muted small mb-2 fst-italic">Identify at least 2 theories with proponents and brief discussion.</div>
+              {% if s.supporting_theories %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_theories }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Theory 1: … Theory 2: …</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Literature -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-journal-bookmark-fill text-teal me-1"></i>Supporting Literature
+              </div>
+              <div class="text-muted small mb-2 fst-italic">Identify at least 2 literature references and briefly discuss.</div>
+              {% if s.supporting_literature %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_literature }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Literature 1: … Literature 2: …</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Systems/Studies -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies
+              </div>
+              <div class="text-muted small mb-2 fst-italic">Minimum of 2 systems/studies — relate each to your study.</div>
+              {% if s.supporting_systems %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_systems }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">System 1: … System 2: …</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- References -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-link-45deg text-secondary me-1"></i>References
+                <span class="text-muted fw-normal">(APA Format, alphabetical order)</span>
+              </div>
+              {% if s.references_text %}
+                <p class="mb-0 preserve-lines">{{ s.references_text }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Author, A. A. (Year). Title of work. Publisher.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Objectives -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-list-check text-primary me-1"></i>Objectives
+              </div>
+              {% if s.objectives %}
+                <p class="mb-0 preserve-lines">{{ s.objectives }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">The main objective is to design and develop…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Benefits / Significance -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study
+              </div>
+              {% if s.benefits %}
+                <p class="mb-0 preserve-lines">{{ s.benefits }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">This study is significant for the following stakeholders…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Scope -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope
+              </div>
+              {% if s.scope %}
+                <p class="mb-0 preserve-lines">{{ s.scope }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Define the boundaries of the study…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Limitations -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations
+              </div>
+              {% if s.limitations %}
+                <p class="mb-0 preserve-lines">{{ s.limitations }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Describe the study's constraints and limitations…</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Target Users -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label">
+                <i class="bi bi-people-fill text-success me-1"></i>Target Users
+              </div>
+              {% if s.target_users %}
+                <p class="mb-0 preserve-lines">{{ s.target_users }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Who will benefit from this system?</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- UN SDGs -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)
+              </div>
+              <div class="text-muted small mb-2 fst-italic">How your research will contribute to the field.</div>
+              {% if s.sdgs %}
+                <p class="mb-0 preserve-lines">{{ s.sdgs }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">e.g. SDG 9: Industry, Innovation and Infrastructure…</p>
+              {% endif %}
+            </div>
+          </div>
+
+        </div><!-- /row -->
+      </div><!-- /card-body -->
+    </div><!-- /card -->
+    {% endfor %}
+  </div><!-- /flex column -->
+
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-journal-plus text-muted" style="font-size:3rem;"></i>
+    <h5 class="text-muted mt-3">No proposals submitted yet</h5>
+    <p class="text-muted small mb-4">Use the analyzer to check similarity, then submit your proposal from the results page.</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">
+      <i class="bi bi-search me-1"></i>Go to Analyzer
+    </a>
+  </div>
+  {% endif %}
+
+  {% endif %}<!-- end proposals tab -->
+
+  <!-- ===== PANEL TAB ===== -->
+  {% if active_tab == 'panel' %}
+
+  {% if panel %}
+  <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+      <h6 class="mb-0 fw-semibold"><i class="bi bi-person-workspace me-2"></i>Assigned Panel Members</h6>
+    </div>
+    <div class="card-body p-4">
+      <div class="row g-3">
+        {% for p in panel %}
+        <div class="col-sm-6 col-md-4 col-lg-3">
+          <div class="card border-0 rounded-4 text-center py-4
+               {% if p.role == 'chairman' %}bg-primary bg-opacity-10 border border-primary{% else %}bg-light{% endif %}">
+            <div class="card-body">
+              <div class="mx-auto mb-3 rounded-circle d-flex align-items-center justify-content-center
+                   {% if p.role == 'chairman' %}bg-primary{% else %}bg-secondary{% endif %} text-white"
+                   style="width:60px;height:60px;font-size:1.6rem;">
+                <i class="bi {% if p.role == 'chairman' %}bi-person-workspace{% else %}bi-person-fill{% endif %}"></i>
+              </div>
+              <h6 class="fw-bold mb-2">{{ p.username }}</h6>
+              {% if p.role == 'chairman' %}
+                <span class="badge bg-primary px-3 py-2"><i class="bi bi-star-fill me-1"></i>Chairman</span>
+              {% else %}
+                <span class="badge bg-secondary px-3 py-2"><i class="bi bi-person-fill me-1"></i>Panel Member</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Panelist signature line (like the paper form) -->
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4 text-center">
+      {% set chair = panel | selectattr('role','equalto','chairman') | list %}
+      {% if chair %}
+      <div class="d-inline-block text-center mt-3">
+        <div style="border-bottom: 2px solid #333; min-width: 280px; padding-bottom: 4px;" class="mb-1">
+          <span class="fw-semibold">{{ chair[0].username }}</span>
+        </div>
+        <div class="text-muted small">Name &amp; Signature of Panelist Chairman</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-people text-muted" style="font-size:3rem;"></i>
+    <h5 class="text-muted mt-3">No panel assigned yet</h5>
+    <p class="text-muted small">Your coordinator will assign a panel to your group. Check back later.</p>
+  </div>
+  {% endif %}
+
+  {% endif %}<!-- end panel tab -->
+
+  <!-- ===== GROUP PROFILE TAB ===== -->
+  {% if active_tab == 'profile' %}
+  <div class="row g-4">
+
+    <!-- Read-only Info -->
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm rounded-4 h-100">
+        <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle-fill me-2"></i>Group Info <small class="opacity-75">(read-only)</small></h6>
+        </div>
+        <div class="card-body px-4 py-3">
+          <div class="mb-3">
+            <div class="text-muted small">Group Name</div>
+            <div class="fw-semibold">{{ user.group_name or '—' }}</div>
+          </div>
+          <div class="mb-3">
+            <div class="text-muted small">Group Code</div>
+            <div class="fw-semibold text-primary">{{ user.username }}</div>
+          </div>
+          <div class="mb-3">
+            <div class="text-muted small">Team Leader</div>
+            <div class="fw-semibold"><i class="bi bi-person-fill-check text-success me-1"></i>{{ user.team_leader or '—' }}</div>
+          </div>
+          <div class="mb-3">
+            <div class="text-muted small">Program</div>
+            <div class="fw-semibold">{{ user.program_name or '—' }}</div>
+          </div>
+          <div class="mb-3">
+            <div class="text-muted small">Department</div>
+            <div class="fw-semibold">{{ (user.department_name or '').split(' – ')[0] or '—' }}</div>
+          </div>
+          <hr>
+          <p class="text-muted small mb-0">
+            <i class="bi bi-lock-fill me-1"></i>Contact your coordinator to update group name, team leader, or program.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Editable Form -->
+    <div class="col-lg-8">
+      <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-success text-white rounded-top-4 py-3 px-4">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-pencil-square me-2"></i>Edit Members &amp; Adviser</h6>
+        </div>
+        <div class="card-body p-4">
+          <form method="POST" action="{{ url_for('student_update_profile') }}">
+
+            <div class="mb-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-people-fill text-success me-1"></i>Members &amp; Positions
+              </label>
+              <div class="table-responsive">
+                <table class="table table-bordered align-middle mb-2" id="membersTable">
+                  <thead class="table-light">
+                    <tr>
+                      <th width="40" class="text-center">#</th>
+                      <th>Position / Role</th>
+                      <th>Full Name</th>
+                      <th width="50"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="memberRows">
+                    {% for m in member_positions %}
+                    <tr>
+                      <td class="text-center text-muted row-num"></td>
+                      <td>
+                        <input type="text" class="form-control form-control-sm"
+                               name="member_position[]" value="{{ m.position }}"
+                               placeholder="e.g. Project Manager" />
+                      </td>
+                      <td>
+                        <input type="text" class="form-control form-control-sm"
+                               name="member_name[]" value="{{ m.name }}"
+                               placeholder="Full Name" required />
+                      </td>
+                      <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-outline-danger remove-row" title="Remove">
+                          <i class="bi bi-trash-fill"></i>
+                        </button>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" class="btn btn-outline-success btn-sm" id="addMemberRow">
+                <i class="bi bi-plus-circle me-1"></i>Add Member
+              </button>
+              <div class="form-text mt-1">
+                Common positions: Project Manager, Lead Programmer, UI/UX Designer, System Analyst, Quality Assurance
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-person-badge-fill text-primary me-1"></i>Adviser
+              </label>
+              <input type="text" class="form-control" name="adviser"
+                     value="{{ user.adviser or '' }}"
+                     placeholder="e.g. Prof. Juan dela Cruz" />
+            </div>
+
+            <button type="submit" class="btn btn-success fw-semibold px-4">
+              <i class="bi bi-check-circle me-1"></i>Save Changes
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  {% endif %}<!-- end profile tab -->
+
+</div><!-- /container-fluid -->
+
+<style>
+.proposal-section {
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: .6rem;
+  padding: 1rem 1.1rem;
+}
+.section-label {
+  font-size: .78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #495057;
+  margin-bottom: .5rem;
+}
+.placeholder-text {
+  color: #adb5bd;
+  font-style: italic;
+  font-size: .85rem;
+}
+.preserve-lines { white-space: pre-wrap; }
+.proposal-card-success { border-left: 6px solid #198754 !important; }
+.proposal-card-danger  { border-left: 6px solid #dc3545 !important; }
+.proposal-card-warning { border-left: 6px solid #ffc107 !important; }
+</style>
+
+<footer class="footer-bar text-center py-3 mt-auto">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<!-- ==================== EDIT PROPOSAL MODAL ==================== -->
+<div class="modal fade" id="editProposalModal" tabindex="-1" aria-labelledby="editProposalModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content border-0 rounded-4">
+      <div class="modal-header bg-primary text-white rounded-top-4">
+        <h5 class="modal-title fw-bold" id="editProposalModalLabel">
+          <i class="bi bi-pencil-square me-2"></i>Edit Proposal Details – <span id="epModalNum"></span>
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <form method="POST" id="editProposalForm">
+          <!-- Readonly title -->
+          <div class="mb-4 p-3 bg-light rounded-3 border">
+            <div class="text-muted small fw-semibold mb-1">Proposed Capstone Title</div>
+            <div class="fw-bold text-uppercase" id="epModalTitle"></div>
+          </div>
+          <div class="row g-3">
+            <!-- Research Agenda -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda
+              </label>
+              <input type="text" class="form-control" name="research_agenda" id="ep_agenda"
+                     placeholder="e.g. Image Processing, Computer Vision, Game Development" />
+            </div>
+            <!-- Research Gap -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-search text-warning me-1"></i>Research Gap
+              </label>
+              <textarea class="form-control" name="research_gap" id="ep_gap" rows="3"
+                placeholder="Many studies have looked at… However, there has not been a lot of attention on…"></textarea>
+            </div>
+            <!-- Overview -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology
+              </label>
+              <textarea class="form-control" name="overview" id="ep_overview" rows="4"
+                placeholder="Describe the existing technology landscape related to your study…"></textarea>
+            </div>
+            <!-- Purpose Statement -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement
+              </label>
+              <textarea class="form-control" name="purpose_statement" id="ep_purpose" rows="3"
+                placeholder="The purpose of this thesis study is…"></textarea>
+            </div>
+            <!-- Supporting Theories -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-book-fill me-1"></i>Supporting Theories
+                <span class="text-muted fw-normal small">(at least 2)</span>
+              </label>
+              <textarea class="form-control" name="supporting_theories" id="ep_theories" rows="5"
+                placeholder="Theory 1 (Proponent, Year): brief discussion and relation to study.&#10;&#10;Theory 2 (Proponent, Year): …"></textarea>
+            </div>
+            <!-- Supporting Literature -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-journal-bookmark-fill me-1"></i>Supporting Literature
+                <span class="text-muted fw-normal small">(at least 2)</span>
+              </label>
+              <textarea class="form-control" name="supporting_literature" id="ep_literature" rows="5"
+                placeholder="Literature 1 (Author, Year): brief discussion and relation to study.&#10;&#10;Literature 2 (Author, Year): …"></textarea>
+            </div>
+            <!-- Supporting Systems/Studies -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies
+                <span class="text-muted fw-normal small">(minimum 2)</span>
+              </label>
+              <textarea class="form-control" name="supporting_systems" id="ep_systems" rows="5"
+                placeholder="System 1: title, description, and how it relates to your study.&#10;&#10;System 2: …"></textarea>
+            </div>
+            <!-- Objectives -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-list-check text-primary me-1"></i>Objectives
+              </label>
+              <textarea class="form-control" name="objectives" id="ep_objectives" rows="4"
+                placeholder="The main objective is to design and develop…"></textarea>
+            </div>
+            <!-- Benefits -->
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study
+              </label>
+              <textarea class="form-control" name="benefits" id="ep_benefits" rows="4"
+                placeholder="This study is significant for the following stakeholders…"></textarea>
+            </div>
+            <!-- Scope -->
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope
+              </label>
+              <textarea class="form-control" name="scope" id="ep_scope" rows="4"
+                placeholder="Define the boundaries of the study…"></textarea>
+            </div>
+            <!-- Limitations -->
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations
+              </label>
+              <textarea class="form-control" name="limitations" id="ep_limitations" rows="4"
+                placeholder="Describe the constraints and limitations of the study…"></textarea>
+            </div>
+            <!-- Target Users -->
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-people-fill text-success me-1"></i>Target Users
+              </label>
+              <textarea class="form-control" name="target_users" id="ep_targetusers" rows="4"
+                placeholder="Who will benefit from this system?"></textarea>
+            </div>
+            <!-- References -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-link-45deg text-secondary me-1"></i>References
+                <span class="text-muted fw-normal small">(APA Format, alphabetical order)</span>
+              </label>
+              <textarea class="form-control" name="references_text" id="ep_references" rows="6"
+                placeholder="Author, A. A. (Year). Title of work. Publisher.&#10;&#10;Author, B. B. (Year). …"></textarea>
+            </div>
+            <!-- SDGs -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)
+              </label>
+              <textarea class="form-control" name="sdgs" id="ep_sdgs" rows="3"
+                placeholder="e.g. SDG 9: Industry, Innovation and Infrastructure — describe how your research contributes…"></textarea>
+            </div>
+          </div><!-- /row -->
+        </form>
+      </div><!-- /modal-body -->
+      <div class="modal-footer rounded-bottom-4">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" form="editProposalForm" class="btn btn-primary fw-semibold px-4">
+          <i class="bi bi-save me-1"></i>Save Details
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── Edit Proposal Modal population ────────────────────────────
+const editProposalModal = document.getElementById('editProposalModal');
+if (editProposalModal) {
+  editProposalModal.addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    const id  = btn.dataset.id;
+    document.getElementById('epModalNum').textContent   = 'Proposal #' + btn.dataset.num;
+    document.getElementById('epModalTitle').textContent = btn.dataset.title;
+    document.getElementById('editProposalForm').action  =
+      '/group/proposal/' + id + '/update-details';
+    document.getElementById('ep_agenda').value      = btn.dataset.agenda      || '';
+    document.getElementById('ep_gap').value         = btn.dataset.gap         || '';
+    document.getElementById('ep_overview').value    = btn.dataset.overview    || '';
+    document.getElementById('ep_purpose').value     = btn.dataset.purpose     || '';
+    document.getElementById('ep_theories').value    = btn.dataset.theories    || '';
+    document.getElementById('ep_literature').value  = btn.dataset.literature  || '';
+    document.getElementById('ep_systems').value     = btn.dataset.systems     || '';
+    document.getElementById('ep_references').value  = btn.dataset.references  || '';
+    document.getElementById('ep_objectives').value  = btn.dataset.objectives  || '';
+    document.getElementById('ep_benefits').value    = btn.dataset.benefits    || '';
+    document.getElementById('ep_scope').value       = btn.dataset.scope       || '';
+    document.getElementById('ep_limitations').value = btn.dataset.limitations || '';
+    document.getElementById('ep_targetusers').value = btn.dataset.targetusers || '';
+    document.getElementById('ep_sdgs').value        = btn.dataset.sdgs        || '';
+  });
+}
+
+// ── Row numbering ──────────────────────────────────────────────
+function updateRowNums() {
+  document.querySelectorAll('#memberRows .row-num').forEach((td, i) => {
+    td.textContent = i + 1;
+  });
+}
+const addBtn = document.getElementById('addMemberRow');
+if (addBtn) {
+  updateRowNums();
+  // ── Add member row ───────────────────────────────────────────
+  addBtn.addEventListener('click', function () {
+    const tbody = document.getElementById('memberRows');
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td class="text-center text-muted row-num"></td>
+      <td><input type="text" class="form-control form-control-sm" name="member_position[]" placeholder="e.g. Lead Programmer" /></td>
+      <td><input type="text" class="form-control form-control-sm" name="member_name[]" placeholder="Full Name" required /></td>
+      <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-row" title="Remove"><i class="bi bi-trash-fill"></i></button></td>
+    `;
+    tbody.appendChild(row);
+    updateRowNums();
+  });
+  // ── Remove member row ────────────────────────────────────────
+  document.getElementById('memberRows').addEventListener('click', function (e) {
+    const btn = e.target.closest('.remove-row');
+    if (btn) { btn.closest('tr').remove(); updateRowNums(); }
+  });
+}
+</script>
+</body>
+</html>

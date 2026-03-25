@@ -7,9 +7,14 @@ Uses Sentence-BERT (all-MiniLM-L6-v2) and cosine similarity to compare research 
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
+import hashlib
+import datetime
 
 # Load model once at module level for performance
 _model = None
+
+_CURRENT_YEAR: int = datetime.date.today().year
+_embedding_cache: dict[str, np.ndarray] = {}
 
 # STI West Negros University Research Agenda keywords per college abbreviation
 AGENDA_KEYWORDS: dict[str, list[str]] = {
@@ -61,6 +66,14 @@ def get_model():
     return _model
 
 
+def _get_cached_embedding(text: str) -> np.ndarray:
+    """Return a cached SBERT embedding, computing it only on first call."""
+    key = hashlib.md5((text or "").encode("utf-8")).hexdigest()
+    if key not in _embedding_cache:
+        _embedding_cache[key] = get_model().encode([text or ""], convert_to_numpy=True)[0]
+    return _embedding_cache[key]
+
+
 def build_text(title: str, objectives: str, scope: str) -> str:
     """Combine title, objectives, and scope into a single text string."""
     parts = [p.strip() for p in [title, objectives, scope] if p and p.strip()]
@@ -70,17 +83,44 @@ def build_text(title: str, objectives: str, scope: str) -> str:
 def compute_similarity(query_text: str, corpus_texts: list[str]) -> list[float]:
     """
     Compute cosine similarity between query_text and each text in corpus_texts.
-    Returns a list of similarity scores (0.0 – 1.0).
+    Returns a list of similarity scores (0.0 – 1.0). Uses embedding cache.
     """
-    model = get_model()
     if not corpus_texts:
         return []
-    all_texts = [query_text] + corpus_texts
-    embeddings = model.encode(all_texts, convert_to_numpy=True)
-    query_embedding = embeddings[0:1]
-    corpus_embeddings = embeddings[1:]
-    scores = cosine_similarity(query_embedding, corpus_embeddings)[0]
-    return scores.tolist()
+    q_emb = _get_cached_embedding(query_text)
+    return [
+        float(cosine_similarity([q_emb], [_get_cached_embedding(t)])[0][0])
+        for t in corpus_texts
+    ]
+
+
+def compute_weighted_similarity(
+    q_title: str,
+    q_obj: str,
+    q_scope: str,
+    entries: list[dict],
+) -> list[float]:
+    """
+    Field-weighted cosine similarity: title 50%, objectives 30%, scope 20%.
+    Returns a list of blended similarity scores (0.0 – 1.0).
+    """
+    TITLE_W, OBJ_W, SCOPE_W = 0.50, 0.30, 0.20
+    if not entries:
+        return []
+    q_t = _get_cached_embedding(q_title or "")
+    q_o = _get_cached_embedding(q_obj or q_title or "")
+    q_s = _get_cached_embedding(q_scope or q_title or "")
+    scores = []
+    for e in entries:
+        e_t = _get_cached_embedding(e.get("title") or "")
+        e_o = _get_cached_embedding(e.get("objectives") or e.get("title") or "")
+        e_s = _get_cached_embedding(e.get("scope") or e.get("title") or "")
+        scores.append(
+            TITLE_W * float(cosine_similarity([q_t], [e_t])[0][0])
+            + OBJ_W  * float(cosine_similarity([q_o], [e_o])[0][0])
+            + SCOPE_W * float(cosine_similarity([q_s], [e_s])[0][0])
+        )
+    return scores
 
 
 def _detect_dept_abbr(dept_name: str) -> str:
@@ -95,6 +135,7 @@ def agenda_boost_score(score: float, query_text: str, dept_name: str) -> tuple[f
     """
     Apply a score boost (+1% per matched keyword, capped at +5%) when the
     query aligns with the department's Research Agenda.
+    Falls back to semantic SBERT matching (threshold >= 0.40) for short queries.
     Returns (boosted_score, matched_keywords).
     """
     if not dept_name:
@@ -105,24 +146,63 @@ def agenda_boost_score(score: float, query_text: str, dept_name: str) -> tuple[f
         return score, []
     query_lower = query_text.lower()
     matched = [kw for kw in keywords if kw in query_lower]
+    # Semantic fallback: catch keywords not literally present in query
+    if not matched:
+        try:
+            q_emb = _get_cached_embedding(query_text)
+            for kw in keywords:
+                kw_emb = _get_cached_embedding(kw)
+                sim = float(cosine_similarity([q_emb], [kw_emb])[0][0])
+                if sim >= 0.40:
+                    matched.append(kw)
+        except Exception:
+            pass
     if not matched:
         return score, []
     boost = min(len(matched) * 0.01, 0.05)
     return min(score + boost, 1.0), matched
 
 
+def _score_interpretation(pct: float) -> str:
+    """Return a plain-text confidence explanation for a similarity percentage."""
+    if pct >= 90:
+        return "Nearly identical — likely a duplicate study."
+    if pct >= 80:
+        return "Very strong overlap — major revision required."
+    if pct >= 70:
+        return "Significant similarity — revision recommended."
+    if pct >= 50:
+        return "Moderate overlap — consider further differentiation."
+    if pct >= 30:
+        return "Some thematic overlap — generally acceptable."
+    return "Minimal overlap — proposal appears novel."
+
+
+def _apply_recency_decay(score: float, entry_year: int) -> float:
+    """
+    Reduce similarity weight for older studies.
+    Studies within a 5-year grace window are unaffected.
+    Beyond that: -2% per year, capped at -20%.
+    """
+    age = max(0, _CURRENT_YEAR - entry_year - 5)
+    return score * max(0.80, 1.0 - age * 0.02)
+
+
 def classify_verdict(score: float) -> dict:
     """
     Classify a single similarity score into a verdict.
-    Returns dict with label, color, icon.
+    Returns dict with label, color, icon, interpretation.
     """
     pct = round(score * 100, 2)
     if pct >= 90:
-        return {"score": pct, "label": "Duplicate", "icon": "❌", "color": "danger"}
+        return {"score": pct, "label": "Duplicate", "icon": "❌", "color": "danger",
+                "interpretation": _score_interpretation(pct)}
     elif pct >= 70:
-        return {"score": pct, "label": "Highly Similar", "icon": "⚠️", "color": "warning"}
+        return {"score": pct, "label": "Highly Similar", "icon": "⚠️", "color": "warning",
+                "interpretation": _score_interpretation(pct)}
     else:
-        return {"score": pct, "label": "Acceptable", "icon": "✅", "color": "success"}
+        return {"score": pct, "label": "Acceptable", "icon": "✅", "color": "success",
+                "interpretation": _score_interpretation(pct)}
 
 
 def overall_verdict(scores: list[float]) -> dict:
@@ -486,6 +566,61 @@ def generate_title_recommendations(
     return recs[:5]
 
 
+def compute_rejection_risk(
+    proposed_title: str,
+    proposed_objectives: str,
+    proposed_scope: str,
+    rejected_entries: list[dict],
+) -> dict:
+    """
+    Compute how likely a proposed title is to be rejected based on
+    semantic similarity to historically rejected entries.
+    Returns dict with risk_pct, label, color, message, top_match.
+    """
+    _no_data = {
+        "risk_pct": 0.0,
+        "label": "No Data",
+        "color": "secondary",
+        "message": "No rejected proposals in this department yet — risk cannot be estimated.",
+        "top_match": None,
+    }
+    if not rejected_entries:
+        return _no_data
+    scores = compute_weighted_similarity(
+        proposed_title, proposed_objectives, proposed_scope, rejected_entries
+    )
+    if not scores:
+        return _no_data
+    max_idx = int(np.argmax(scores))
+    risk_pct = round(float(scores[max_idx]) * 100, 1)
+    top_match = rejected_entries[max_idx]["title"]
+    if risk_pct >= 70:
+        label, color = "High Risk", "danger"
+        message = (
+            f"Very similar to a previously rejected title ({risk_pct}% match). "
+            "Panelists are likely to reject this again — significant revision recommended."
+        )
+    elif risk_pct >= 40:
+        label, color = "Moderate Risk", "warning"
+        message = (
+            f"Some resemblance to a rejected proposal ({risk_pct}% match). "
+            "Consider revising your title to better differentiate your study."
+        )
+    else:
+        label, color = "Low Risk", "success"
+        message = (
+            f"Doesn't strongly resemble any rejected title ({risk_pct}% max match). "
+            "Your title appears clear of prior panel rejections."
+        )
+    return {
+        "risk_pct": risk_pct,
+        "label": label,
+        "color": color,
+        "message": message,
+        "top_match": top_match,
+    }
+
+
 def analyze(
     proposed_title: str,
     proposed_objectives: str,
@@ -514,12 +649,22 @@ def analyze(
     dict with keys: results, overall, suggestions, query, agenda_alignment
     """
     query_text = build_text(proposed_title, proposed_objectives, proposed_scope)
-    corpus_texts = [build_text(e["title"], e["objectives"], e["scope"]) for e in entries]
 
-    scores = compute_similarity(query_text, corpus_texts)
+    # Field-weighted similarity (title 50%, objectives 30%, scope 20%)
+    scores = compute_weighted_similarity(
+        proposed_title, proposed_objectives, proposed_scope, entries
+    )
+    if not scores:
+        corpus_texts = [build_text(e["title"], e["objectives"], e["scope"]) for e in entries]
+        scores = compute_similarity(query_text, corpus_texts)
 
     results = []
     for entry, score in zip(entries, scores):
+        # Reduce weight for rejected titles — they still contribute, but less
+        if entry.get("status") == "Rejected":
+            score *= 0.70
+        # Apply recency decay for older studies
+        score = _apply_recency_decay(score, entry.get("year") or _CURRENT_YEAR)
         verdict = classify_verdict(score)
         results.append({
             "id": entry["id"],

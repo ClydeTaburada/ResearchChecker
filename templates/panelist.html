@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Panelist Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('panelist_dashboard') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+      <span class="badge bg-light text-primary ms-1 small">Panelist</span>
+    </a>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+        <i class="bi bi-person-workspace text-primary me-1"></i>
+        {{ user.username }} &ndash; {{ (user.department_name or '').split(' – ')[0] }}
+      </span>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-search me-1"></i>Run Check
+      </a>
+      <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-clock-history me-1"></i>History
+      </a>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-box-arrow-right me-1"></i>Logout
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Flash Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3" role="alert">
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Page Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-person-workspace text-primary me-2"></i>Panelist Dashboard</h3>
+      <p class="text-muted mb-0 small">{{ dept_name or 'Your Department' }}</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      {% set pending_count = research | selectattr('status', 'equalto', 'Pending') | list | length %}
+      <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
+        <i class="bi bi-hourglass-split me-1"></i>{{ pending_count }} pending
+      </span>
+      <span class="badge bg-success px-3 py-2 rounded-pill">
+        <i class="bi bi-check-circle-fill me-1"></i>
+        {{ research | selectattr('status', 'equalto', 'Approved') | list | length }} approved
+      </span>
+      <span class="badge bg-danger px-3 py-2 rounded-pill">
+        <i class="bi bi-x-circle-fill me-1"></i>
+        {{ research | selectattr('status', 'equalto', 'Rejected') | list | length }} rejected
+      </span>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs mb-4" id="panelistTabs">
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'pending' %}active{% endif %}"
+         href="{{ url_for('panelist_dashboard', active_tab='pending') }}">
+        <i class="bi bi-hourglass-split me-1"></i>Pending Review
+        {% if pending_count > 0 %}
+          <span class="badge bg-warning text-dark ms-1">{{ pending_count }}</span>
+        {% endif %}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'all' %}active{% endif %}"
+         href="{{ url_for('panelist_dashboard', active_tab='all') }}">
+        <i class="bi bi-journal-check me-1"></i>All Submissions
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if active_tab == 'groups' %}active{% endif %}"
+         href="{{ url_for('panelist_dashboard', active_tab='groups') }}">
+        <i class="bi bi-people-fill me-1"></i>My Assigned Groups
+        {% if assigned_groups %}
+          <span class="badge bg-primary ms-1">{{ assigned_groups | length }}</span>
+        {% endif %}
+      </a>
+    </li>
+  </ul>
+
+  <!-- ==================== PENDING TAB ==================== -->
+  {% if active_tab == 'pending' %}
+
+  {% set pending_list = research | selectattr('status', 'equalto', 'Pending') | list %}
+  {% if pending_list %}
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-warning bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-hourglass-split text-warning fs-5"></i>
+      <h6 class="mb-0 fw-semibold text-warning">Proposals Awaiting Your Decision</h6>
+      <span class="badge bg-warning text-dark ms-auto">{{ pending_list | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="pendingTable">
+        <thead class="table-dark">
+          <tr>
+            <th width="40">#</th>
+            <th>Research Title &amp; Details</th>
+            <th width="130">Program</th>
+            <th width="130">Group</th>
+            <th width="80">Year</th>
+            <th width="180" class="text-center">Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in pending_list %}
+          <tr>
+            <td class="text-muted">{{ loop.index }}</td>
+            <td>
+              <span class="fw-semibold">{{ r.title }}</span>
+              {% if r.objectives %}
+              <div class="mt-1">
+                <small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:120] }}{% if r.objectives|length > 120 %}…{% endif %}</small>
+              </div>
+              {% endif %}
+              {% if r.scope %}
+              <div class="mt-1">
+                <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ r.scope[:80] }}{% if r.scope|length > 80 %}…{% endif %}</small>
+              </div>
+              {% endif %}
+            </td>
+            <td><span class="badge bg-info text-dark text-wrap small">{{ r.program_name or '—' }}</span></td>
+            <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
+            <td><span class="badge bg-secondary">{{ r.year }}</span></td>
+            <td class="text-center">
+              <div class="d-flex gap-1 justify-content-center">
+                <button class="btn btn-sm btn-success fw-semibold decision-btn"
+                  data-action="approve"
+                  data-url="{{ url_for('panelist_approve', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-check-lg me-1"></i>Approve
+                </button>
+                <button class="btn btn-sm btn-danger fw-semibold decision-btn"
+                  data-action="reject"
+                  data-url="{{ url_for('panelist_reject', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-x-lg me-1"></i>Reject
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-check-circle fs-1 text-success d-block mb-3"></i>
+    <h5 class="text-muted">No pending proposals</h5>
+    <p class="text-muted small">All proposals have been reviewed. Come back when new ones are submitted.</p>
+  </div>
+  {% endif %}
+
+  {% endif %}<!-- end pending tab -->
+
+  <!-- ==================== ALL SUBMISSIONS TAB ==================== -->
+  {% if active_tab == 'all' %}
+
+  <!-- Status filter pills -->
+  <div class="d-flex gap-2 mb-3 flex-wrap">
+    <span class="text-muted small fw-semibold align-self-center">Filter:</span>
+    <button class="btn btn-sm btn-dark sub-filter active" data-status="all">All</button>
+    <button class="btn btn-sm btn-outline-warning sub-filter" data-status="Pending">⏳ Pending</button>
+    <button class="btn btn-sm btn-outline-success sub-filter" data-status="Approved">✅ Approved</button>
+    <button class="btn btn-sm btn-outline-danger sub-filter" data-status="Rejected">❌ Rejected</button>
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="allTable">
+        <thead class="table-dark">
+          <tr>
+            <th width="40">#</th>
+            <th>Research Title</th>
+            <th width="130">Program</th>
+            <th width="130">Group</th>
+            <th width="80">Year</th>
+            <th width="110">Status</th>
+            <th width="180" class="text-center">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in research %}
+          <tr class="submission-row" data-status="{{ r.status }}">
+            <td class="text-muted">{{ loop.index }}</td>
+            <td>
+              <span class="fw-semibold">{{ r.title }}</span>
+              {% if r.objectives %}
+              <div class="mt-1"><small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:80] }}{% if r.objectives|length > 80 %}…{% endif %}</small></div>
+              {% endif %}
+            </td>
+            <td><span class="badge bg-info text-dark text-wrap small">{{ r.program_name or '—' }}</span></td>
+            <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
+            <td><span class="badge bg-secondary">{{ r.year }}</span></td>
+            <td>
+              {% if r.status == 'Pending' %}
+                <span class="badge bg-warning text-dark">⏳ Pending</span>
+              {% elif r.status == 'Approved' %}
+                <span class="badge bg-success">✅ Approved</span>
+              {% elif r.status == 'Rejected' %}
+                <span class="badge bg-danger">❌ Rejected</span>
+              {% else %}
+                <span class="badge bg-secondary">{{ r.status }}</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              {% if r.status == 'Pending' %}
+              <div class="d-flex gap-1 justify-content-center">
+                <button class="btn btn-sm btn-success decision-btn"
+                  data-action="approve"
+                  data-url="{{ url_for('panelist_approve', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-check-lg me-1"></i>Approve
+                </button>
+                <button class="btn btn-sm btn-danger decision-btn"
+                  data-action="reject"
+                  data-url="{{ url_for('panelist_reject', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-x-lg me-1"></i>Reject
+                </button>
+              </div>
+              {% else %}
+                <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-5">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>No research submissions yet.
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% endif %}<!-- end all tab -->
+
+  <!-- ==================== MY ASSIGNED GROUPS TAB ==================== -->
+  {% if active_tab == 'groups' %}
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-people-fill fs-5"></i>
+      <h6 class="mb-0 fw-semibold">Groups Assigned to You</h6>
+      {% if assigned_groups %}
+        <span class="badge bg-light text-primary ms-auto">{{ assigned_groups | length }} group(s)</span>
+      {% endif %}
+    </div>
+    {% if assigned_groups %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="assignedGroupsTable">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>Group Name</th>
+            <th>Team Leader</th>
+            <th>Program</th>
+            <th class="text-center">Your Role</th>
+            <th class="text-center">Proposals</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in assigned_groups %}
+          <tr>
+            <td class="text-muted">{{ loop.index }}</td>
+            <td class="fw-semibold">{{ g.group_name or g.username }}</td>
+            <td>{{ g.team_leader or '—' }}</td>
+            <td>
+              {% if g.program_name %}
+                <span class="badge bg-info text-dark">{{ g.program_name.replace('Bachelor of Science in ', 'BS ').replace('Bachelor of ', 'B. ') }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td class="text-center">
+              {% if g.panel_role == 'chairman' %}
+                <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chairman</span>
+              {% else %}
+                <span class="badge bg-secondary"><i class="bi bi-person-fill me-1"></i>Member</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              <a href="{{ url_for('panelist_group_view', group_id=g.id) }}"
+                 class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-journal-text me-1"></i>View Titles
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center py-5">
+      <i class="bi bi-people text-muted" style="font-size:2.5rem;"></i>
+      <p class="text-muted mt-3 mb-0">No groups have been assigned to you yet.<br>
+        <small>Wait for your coordinator to assign you to a panel.</small>
+      </p>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}<!-- end groups tab -->
+
+</div><!-- /container-fluid -->
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script>
+$(document).ready(function () {
+  $('#pendingTable').DataTable({
+    pageLength: 15,
+    order: [],
+    columnDefs: [{ orderable: false, targets: -1 }],
+    language: { emptyTable: 'No pending proposals.' }
+  });
+  $('#allTable').DataTable({
+    pageLength: 15,
+    order: [],
+    columnDefs: [{ orderable: false, targets: [5, 6] }],
+    language: { emptyTable: 'No submissions yet.' }
+  });
+  if ($('#assignedGroupsTable').length) {
+    $('#assignedGroupsTable').DataTable({
+      pageLength: 15,
+      order: [],
+      language: { emptyTable: 'No assigned groups.' }
+    });
+  }
+});
+
+// Status filter buttons
+document.querySelectorAll('.sub-filter').forEach(btn => {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.sub-filter').forEach(b => {
+      b.classList.remove('active', 'btn-dark');
+    });
+    this.classList.add('active', 'btn-dark');
+    const status = this.dataset.status;
+    document.querySelectorAll('.submission-row').forEach(row => {
+      row.style.display = (status === 'all' || row.dataset.status === status) ? '' : 'none';
+    });
+  });
+});
+
+// Decision modal
+const decisionModal = document.getElementById('decisionModal');
+if (decisionModal) {
+  decisionModal.addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    const action = btn.dataset.action;
+    const url    = btn.dataset.url;
+    const title  = btn.dataset.title;
+    const isApprove = action === 'approve';
+    document.getElementById('decisionModalTitle').textContent = isApprove ? 'Approve Proposal' : 'Reject Proposal';
+    document.getElementById('decisionModalHeader').className =
+      'modal-header ' + (isApprove ? 'bg-success text-white' : 'bg-danger text-white');
+    document.getElementById('decisionProposalTitle').textContent = title;
+    document.getElementById('decisionForm').action = url;
+    document.getElementById('decisionComment').value = '';
+    const submitBtn = document.getElementById('decisionSubmitBtn');
+    submitBtn.className = 'btn fw-semibold ' + (isApprove ? 'btn-success' : 'btn-danger');
+    submitBtn.innerHTML = isApprove
+      ? '<i class="bi bi-check-circle me-1"></i>Confirm Approve'
+      : '<i class="bi bi-x-circle me-1"></i>Confirm Reject';
+  });
+}
+</script>
+
+<!-- Decision Modal -->
+<div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-4 overflow-hidden">
+      <div class="modal-header bg-success text-white" id="decisionModalHeader">
+        <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="decisionForm">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-1">Proposal:</p>
+          <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comments / Recommendations <span class="text-muted fw-normal">(optional)</span></label>
+            <textarea class="form-control" name="comment" id="decisionComment" rows="4"
+              placeholder="Enter feedback or recommendations for the student group..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success fw-semibold" id="decisionSubmitBtn">
+            <i class="bi bi-check-circle me-1"></i>Confirm
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

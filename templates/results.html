@@ -56,6 +56,10 @@
         <a href="{{ url_for('coordinator_dashboard') }}" class="btn btn-info btn-sm fw-semibold text-white">
           <i class="bi bi-person-badge-fill me-1"></i>My Dashboard
         </a>
+        {% elif user.role == 'panelist' %}
+        <a href="{{ url_for('panelist_dashboard') }}" class="btn btn-primary btn-sm fw-semibold text-white">
+          <i class="bi bi-person-workspace me-1"></i>My Dashboard
+        </a>
         {% endif %}
         <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
           <i class="bi bi-clock-history me-1"></i>History
@@ -124,6 +128,30 @@
     </div>
   </div>
 
+  <!-- Rejection Risk -->
+  {% if rejection_risk %}
+  <div class="card border-{{ rejection_risk.color }} border-opacity-50 rounded-4 shadow-sm mb-4">
+    <div class="card-header bg-{{ rejection_risk.color }} bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-slash-circle-fill fs-5 text-{{ rejection_risk.color }}"></i>
+      <h6 class="mb-0 fw-semibold text-{{ rejection_risk.color }}">Panel Rejection Risk</h6>
+      <span class="badge bg-{{ rejection_risk.color }} ms-auto {% if rejection_risk.color == 'warning' %}text-dark{% endif %}">
+        {{ rejection_risk.risk_pct }}% &mdash; {{ rejection_risk.label }}
+      </span>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="mb-1 text-secondary">{{ rejection_risk.message }}</p>
+      {% if rejection_risk.top_match %}
+      <div class="mt-2">
+        <small class="text-muted">
+          <i class="bi bi-file-x-fill text-danger me-1"></i>
+          Most similar rejected title: <em>"{{ rejection_risk.top_match }}"</em>
+        </small>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Title Revision Recommendations -->
   {% if result.title_recommendations %}
   <div class="card border-warning border-opacity-50 rounded-4 shadow-sm mb-4">
@@ -143,7 +171,23 @@
         <li class="mb-3">
           <div class="p-3 rounded-3 border border-warning border-opacity-25" style="background: rgba(255,193,7,0.05);">
             <p class="mb-1 fw-semibold text-dark fst-italic">"{{ rec.title }}"</p>
-            <p class="mb-0 text-muted small"><i class="bi bi-info-circle me-1 text-warning"></i>{{ rec.reason }}</p>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
+              <p class="mb-0 text-muted small"><i class="bi bi-info-circle me-1 text-warning"></i>{{ rec.reason }}</p>
+              {% if user and user.role == 'student' and sub_count < 3 %}
+              <form method="POST" action="{{ url_for('analyze_route') }}" class="d-inline">
+                <input type="hidden" name="title"       value="{{ rec.title }}">
+                <input type="hidden" name="objectives"  value="{{ proposed_objectives }}">
+                <input type="hidden" name="scope"       value="{{ proposed_scope }}">
+                <input type="hidden" name="department_id" value="{{ dept_id or '' }}">
+                <input type="hidden" name="program_id"  value="{{ prog_id or '' }}">
+                <button type="submit"
+                        class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0"
+                        title="Re-analyze with this title and submit if unique">
+                  <i class="bi bi-arrow-repeat me-1"></i>Use This Title
+                </button>
+              </form>
+              {% endif %}
+            </div>
           </div>
         </li>
         {% endfor %}
@@ -253,6 +297,9 @@
                 </div>
                 <span class="fw-bold text-{{ item.color }} small">{{ item.score }}%</span>
               </div>
+              {% if item.interpretation %}
+              <div class="mt-1"><small class="text-muted" style="font-size:0.72rem;">{{ item.interpretation }}</small></div>
+              {% endif %}
             </td>
             <td>
               <span class="badge rounded-pill
@@ -284,41 +331,106 @@
 
   <!-- ── Submit Proposal (student groups only) ─────────────────── -->
   {% if user and user.role == 'student' %}
-  {% set can_submit = (result.overall.color != 'danger') %}
+  {% set is_duplicate  = (overall_color == 'danger') %}
+  {% set is_similar    = (overall_color == 'warning') %}
+  {% set is_clean      = (overall_color == 'success') %}
   <div class="card rounded-4 shadow-sm mb-4
-    {% if sub_count >= 3 %}border-danger{% elif can_submit %}border-success{% else %}border-warning{% endif %}
+    {% if sub_count >= 3 or is_duplicate %}border-danger
+    {% elif is_similar %}border-warning
+    {% else %}border-success{% endif %}
     border-opacity-50">
     <div class="card-header rounded-top-4 py-3 px-4
-      {% if sub_count >= 3 %}bg-danger{% elif can_submit %}bg-success{% else %}bg-warning{% endif %}
+      {% if sub_count >= 3 or is_duplicate %}bg-danger
+      {% elif is_similar %}bg-warning
+      {% else %}bg-success{% endif %}
       bg-opacity-10 d-flex align-items-center gap-2">
-      <i class="bi bi-send-fill fs-5
-        {% if sub_count >= 3 %}text-danger{% elif can_submit %}text-success{% else %}text-warning{% endif %}"></i>
+      <i class="bi
+        {% if sub_count >= 3 or is_duplicate %}bi-slash-circle-fill text-danger
+        {% elif is_similar %}bi-exclamation-triangle-fill text-warning
+        {% else %}bi-send-fill text-success{% endif %} fs-5"></i>
       <h6 class="mb-0 fw-semibold
-        {% if sub_count >= 3 %}text-danger{% elif can_submit %}text-success{% else %}text-warning{% endif %}">
+        {% if sub_count >= 3 or is_duplicate %}text-danger
+        {% elif is_similar %}text-warning
+        {% else %}text-success{% endif %}">
         Submit Research Proposal
       </h6>
       <span class="badge ms-auto
-        {% if sub_count >= 3 %}bg-danger{% elif sub_count > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+        {% if sub_count >= 3 %}bg-danger
+        {% elif sub_count > 0 %}bg-warning text-dark
+        {% else %}bg-secondary{% endif %}">
         {{ sub_count }}/3 proposals used
+      </span>
+      <!-- Similarity indicator -->
+      <span class="badge
+        {% if is_duplicate %}bg-danger
+        {% elif is_similar %}bg-warning text-dark
+        {% else %}bg-success{% endif %} ms-1">
+        {{ top_score }}% similarity
       </span>
     </div>
     <div class="card-body px-4 py-3">
+
       {% if sub_count >= 3 %}
+      <!-- ── LIMIT REACHED ── -->
         <div class="alert alert-danger rounded-3 mb-0">
           <i class="bi bi-exclamation-octagon-fill me-2"></i>
           Your group has reached the <strong>3-proposal limit</strong>. No more submissions are allowed.
         </div>
-      {% elif not can_submit %}
-        <div class="alert alert-warning rounded-3 mb-0">
-          <i class="bi bi-exclamation-triangle-fill me-2"></i>
-          This title is <strong>too similar</strong> to an existing research entry. Please revise before submitting.
-          Use the title suggestions above as a starting point.
+
+      {% elif is_duplicate %}
+      <!-- ── BLOCKED: Duplicate / Highly Similar ≥90% ── -->
+        <div class="alert alert-danger rounded-3 mb-2">
+          <div class="fw-semibold mb-1"><i class="bi bi-slash-circle-fill me-2"></i>Submission Blocked — Duplicate Title</div>
+          <p class="mb-1 small">This title has a <strong>{{ top_score }}% similarity</strong> score with an existing research entry, which exceeds the 90% duplicate threshold.</p>
+          <p class="mb-0 small">You must <strong>significantly revise</strong> your title, objectives, and scope before submitting. Use the suggestions above as a starting point.</p>
         </div>
+        <div class="d-flex gap-2 align-items-center mt-2">
+          <a href="{{ url_for('index') }}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Go Back &amp; Revise
+          </a>
+        </div>
+
+      {% elif is_similar %}
+      <!-- ── WARNING: Moderate Similarity 70–89% — require revision notes ── -->
+        <div class="alert alert-warning rounded-3 mb-3">
+          <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i>Moderate Similarity Detected — Revision Required</div>
+          <p class="mb-1 small">This title has a <strong>{{ top_score }}% similarity</strong> score. You may still submit, but you must explain how your study differs from existing research.</p>
+          <p class="mb-0 small">Your revision notes will be attached to the proposal for your coordinator and panel to review.</p>
+        </div>
+        <form method="POST" action="{{ url_for('submit_proposal') }}">
+          <input type="hidden" name="title"      value="{{ proposed_title }}">
+          <input type="hidden" name="objectives" value="{{ proposed_objectives }}">
+          <input type="hidden" name="scope"      value="{{ proposed_scope }}">
+          <input type="hidden" name="year"       value="{{ year_now }}">
+          <input type="hidden" name="dept_id"    value="{{ dept_id or '' }}">
+          <input type="hidden" name="prog_id"    value="{{ prog_id or '' }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-pencil-square me-1 text-warning"></i>
+              Revision / Differentiation Notes <span class="text-danger">*</span>
+            </label>
+            <textarea name="revision_notes" class="form-control" rows="4" required
+              placeholder="Explain how your study differs from existing research. Describe unique aspects of your methodology, scope, target users, or technology stack..."></textarea>
+            <div class="form-text">Required. These notes will be visible to your coordinator and panel.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <button type="submit" class="btn btn-warning fw-semibold text-dark"
+                    onclick="return confirm('Submit this proposal with revision notes for coordinator review?')">
+              <i class="bi bi-send-fill me-2"></i>Submit with Revision Notes
+              <span class="badge bg-dark text-warning ms-2">{{ sub_count + 1 }}/3</span>
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+              <i class="bi bi-arrow-left me-1"></i>Revise Title Instead
+            </a>
+          </div>
+        </form>
+
       {% else %}
+      <!-- ── CLEAN: Unique / Acceptable ── -->
         <p class="text-muted small mb-3">
-          <i class="bi bi-info-circle me-1 text-success"></i>
-          Your proposed title passed the similarity check. You can submit it as a formal proposal.
-          Once submitted, it will be reviewed by your coordinator.
+          <i class="bi bi-check-circle-fill me-1 text-success"></i>
+          Your proposed title passed the similarity check (<strong>{{ top_score }}%</strong> — below 70% threshold).
+          You can submit it as a formal proposal for coordinator review.
         </p>
         <form method="POST" action="{{ url_for('submit_proposal') }}">
           <input type="hidden" name="title"      value="{{ proposed_title }}">
@@ -334,6 +446,7 @@
           </button>
         </form>
       {% endif %}
+
     </div>
   </div>
   {% endif %}

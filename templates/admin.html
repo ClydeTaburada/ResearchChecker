@@ -473,7 +473,7 @@
       <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
         <h6 class="mb-0 fw-semibold">
           <i class="bi bi-people-fill me-2"></i>
-          {% if user.role == 'admin' %}Department Admin &amp; Coordinator Accounts{% else %}Coordinator Accounts{% endif %}
+          {% if user.role == 'admin' %}Department Admin &amp; Coordinator Accounts{% else %}Coordinator &amp; Panelist Accounts{% endif %}
         </h6>
       </div>
       <div class="table-responsive">
@@ -489,7 +489,7 @@
           </thead>
           <tbody>
             {% for u in all_users %}
-            {% if u.role not in ('admin', 'student') and (user.role == 'admin' or u.role == 'coordinator') %}
+            {% if u.role not in ('admin', 'student') and (user.role == 'admin' or u.role in ('coordinator', 'panelist')) %}
             <tr>
               <td class="text-muted">#{{ u.id }}</td>
               <td class="fw-semibold">{{ u.username }}</td>
@@ -537,7 +537,7 @@
       <div class="card-header bg-info text-white rounded-top-4 py-3 px-4">
         <h6 class="mb-0 fw-semibold">
           <i class="bi bi-person-plus-fill me-2"></i>
-          {% if user.role == 'admin' %}Create Account{% else %}Create Coordinator{% endif %}
+          {% if user.role == 'admin' %}Create Account{% else %}Create Account{% endif %}
         </h6>
       </div>
       <div class="card-body p-4">
@@ -558,6 +558,7 @@
             <select class="form-select" name="role" required>
               <option value="dept_admin">Dept Admin</option>
               <option value="coordinator">Coordinator</option>
+              <option value="panelist">Panelist</option>
             </select>
           </div>
           <div class="mb-3">
@@ -570,13 +571,18 @@
             </select>
           </div>
           {% else %}
-          {# dept_admin: role is forced to coordinator, dept is locked #}
-          <input type="hidden" name="role" value="coordinator">
+          {# dept_admin: can create coordinator or panelist, locked to their own dept #}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Role <span class="text-danger">*</span></label>
+            <select class="form-select" name="role" required>
+              <option value="coordinator">Coordinator</option>
+              <option value="panelist">Panelist</option>
+            </select>
+          </div>
           <input type="hidden" name="department_id" value="{{ user.department_id }}">
           {% endif %}
           <button type="submit" class="btn btn-info w-100 fw-semibold text-white">
-            <i class="bi bi-person-plus-fill me-1"></i>
-            {% if user.role == 'admin' %}Create Account{% else %}Create Coordinator{% endif %}
+            <i class="bi bi-person-plus-fill me-1"></i>Create Account
           </button>
         </form>
       </div>

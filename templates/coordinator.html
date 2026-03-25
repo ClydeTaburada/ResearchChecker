@@ -106,7 +106,8 @@
                 <th>Team Leader</th>
                 <th>Program</th>
                 <th class="text-center">Proposals</th>
-                <th class="text-center" width="130">Actions</th>
+                <th>Panel</th>
+                <th class="text-center" width="160">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -125,8 +126,32 @@
                     {{ g.sub_count }}/3
                   </span>
                 </td>
+                <td style="min-width:160px">
+                  {% set chair = g.panelists | selectattr('role','equalto','chairman') | list %}
+                  {% set members = g.panelists | selectattr('role','equalto','member') | list %}
+                  {% if chair %}
+                    <div class="mb-1">
+                      <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chair: {{ chair[0].username }}</span>
+                    </div>
+                  {% endif %}
+                  {% for m in members %}
+                    <span class="badge bg-secondary me-1 mb-1"><i class="bi bi-person-fill me-1"></i>{{ m.username }}</span>
+                  {% endfor %}
+                  {% if not g.panelists %}
+                    <span class="text-muted small fst-italic">No panel yet</span>
+                  {% endif %}
+                </td>
                 <td class="text-center">
-                  <div class="d-flex gap-1 justify-content-center">
+                  <div class="d-flex gap-1 justify-content-center flex-wrap">
+                    <button class="btn btn-sm btn-outline-success"
+                            data-bs-toggle="modal" data-bs-target="#assignPanelModal"
+                            data-id="{{ g.id }}"
+                            data-groupname="{{ g.group_name or g.username }}"
+                            data-chairman="{{ (g.panelists | selectattr('role','equalto','chairman') | list | first).panelist_id if (g.panelists | selectattr('role','equalto','chairman') | list) else '' }}"
+                            data-members="{{ g.panelists | selectattr('role','equalto','member') | map(attribute='panelist_id') | list | tojson }}"
+                            title="Assign Panel">
+                      <i class="bi bi-person-workspace"></i>
+                    </button>
                     <button class="btn btn-sm btn-outline-primary"
                             data-bs-toggle="modal" data-bs-target="#editGroupModal"
                             data-id="{{ g.id }}"
@@ -155,8 +180,6 @@
                   </div>
                 </td>
               </tr>
-              {% else %}
-              <tr><td colspan="6" class="text-center text-muted py-4">No student groups yet. Create one!</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -254,16 +277,20 @@
             <td class="text-center">
               {% if r.status == 'Pending' %}
               <div class="d-flex gap-1 justify-content-center">
-                <form method="POST" action="{{ url_for('coordinator_approve', entry_id=r.id) }}">
-                  <button class="btn btn-sm btn-success" title="Approve">
-                    <i class="bi bi-check-lg me-1"></i>Approve
-                  </button>
-                </form>
-                <form method="POST" action="{{ url_for('coordinator_reject', entry_id=r.id) }}">
-                  <button class="btn btn-sm btn-danger" title="Reject">
-                    <i class="bi bi-x-lg me-1"></i>Reject
-                  </button>
-                </form>
+                <button class="btn btn-sm btn-success decision-btn"
+                  data-action="approve"
+                  data-url="{{ url_for('coordinator_approve', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-check-lg me-1"></i>Approve
+                </button>
+                <button class="btn btn-sm btn-danger decision-btn"
+                  data-action="reject"
+                  data-url="{{ url_for('coordinator_reject', entry_id=r.id) }}"
+                  data-title="{{ r.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-x-lg me-1"></i>Reject
+                </button>
               </div>
               {% else %}
                 <span class="text-muted small">—</span>
@@ -420,13 +447,66 @@
   <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
 </footer>
 
+<!-- Assign Panel Modal -->
+<div class="modal fade" id="assignPanelModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-success text-white rounded-top-4">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-person-workspace me-2"></i>Assign Panel — <span id="assignPanelGroupName"></span></h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="assignPanelForm" action="">
+        <div class="modal-body p-4">
+          {% if panelists %}
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Panel Chairman</label>
+            <select class="form-select" name="chairman_id" id="chairmanSelect">
+              <option value="">— None —</option>
+              {% for p in panelists %}
+              <option value="{{ p.id }}">{{ p.username }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">The chairman leads the panel evaluation.</div>
+          </div>
+          <div>
+            <label class="form-label fw-semibold">Panel Members</label>
+            <div class="border rounded-3 p-3" style="max-height:200px;overflow-y:auto;" id="memberCheckboxes">
+              {% for p in panelists %}
+              <div class="form-check mb-2">
+                <input class="form-check-input member-check" type="checkbox"
+                       name="member_ids" value="{{ p.id }}" id="member_{{ p.id }}"
+                       data-panelist-id="{{ p.id }}">
+                <label class="form-check-label" for="member_{{ p.id }}">{{ p.username }}</label>
+              </div>
+              {% endfor %}
+            </div>
+            <div class="form-text">Selected chairman is automatically excluded from members.</div>
+          </div>
+          {% else %}
+          <div class="alert alert-warning mb-0">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            No panelist accounts found in your department. Ask the dept admin to create panelist accounts first.
+          </div>
+          {% endif %}
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          {% if panelists %}
+          <button type="submit" class="btn btn-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Save Panel</button>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script>
 $(document).ready(function () {
-  $('#groupsTable').DataTable({ pageLength: 15, order: [] });
+  $('#groupsTable').DataTable({ pageLength: 15, order: [], language: { emptyTable: 'No student groups yet. Create one!' }, columnDefs: [{ orderable: false, targets: -1 }] });
   $('#submissionsTable').DataTable({ pageLength: 15, order: [], columnDefs: [{ orderable: false, targets: [6] }] });
 });
 
@@ -460,6 +540,51 @@ document.getElementById('resetGroupPwModal').addEventListener('show.bs.modal', f
   document.getElementById('resetGroupPwForm').action = `/coordinator/groups/reset-password/${btn.dataset.id}`;
 });
 
+// Assign Panel modal population
+document.getElementById('assignPanelModal').addEventListener('show.bs.modal', function (e) {
+  const btn = e.relatedTarget;
+  const id  = btn.dataset.id;
+  document.getElementById('assignPanelGroupName').textContent = btn.dataset.groupname;
+  document.getElementById('assignPanelForm').action = `/coordinator/groups/assign-panelists/${id}`;
+
+  // Pre-select chairman
+  const chairSel = document.getElementById('chairmanSelect');
+  if (chairSel) {
+    const chairId = btn.dataset.chairman || '';
+    for (let opt of chairSel.options) { opt.selected = (opt.value == chairId); }
+  }
+
+  // Pre-check member boxes
+  let memberIds = [];
+  try { memberIds = JSON.parse(btn.dataset.members || '[]'); } catch {}
+  document.querySelectorAll('.member-check').forEach(cb => {
+    cb.checked = memberIds.includes(parseInt(cb.value));
+  });
+
+  updateMemberCheckboxes();
+});
+
+// Hide chairman from member list dynamically
+function updateMemberCheckboxes() {
+  const chairSel = document.getElementById('chairmanSelect');
+  if (!chairSel) return;
+  const chairId = chairSel.value;
+  document.querySelectorAll('.member-check').forEach(cb => {
+    const row = cb.closest('.form-check');
+    if (cb.value == chairId) {
+      cb.checked = false;
+      row.style.opacity = '0.4';
+      cb.disabled = true;
+    } else {
+      row.style.opacity = '';
+      cb.disabled = false;
+    }
+  });
+}
+
+const chairSel = document.getElementById('chairmanSelect');
+if (chairSel) chairSel.addEventListener('change', updateMemberCheckboxes);
+
 // Submissions status filter
 document.querySelectorAll('.sub-filter').forEach(btn => {
   btn.addEventListener('click', function () {
@@ -471,6 +596,59 @@ document.querySelectorAll('.sub-filter').forEach(btn => {
     });
   });
 });
+
+// Decision modal
+const decisionModal = document.getElementById('decisionModal');
+if (decisionModal) {
+  decisionModal.addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    const action = btn.dataset.action;
+    const url    = btn.dataset.url;
+    const title  = btn.dataset.title;
+    const isApprove = action === 'approve';
+    document.getElementById('decisionModalTitle').textContent = isApprove ? 'Approve Proposal' : 'Reject Proposal';
+    document.getElementById('decisionModalHeader').className =
+      'modal-header ' + (isApprove ? 'bg-success text-white' : 'bg-danger text-white');
+    document.getElementById('decisionProposalTitle').textContent = title;
+    document.getElementById('decisionForm').action = url;
+    document.getElementById('decisionComment').value = '';
+    const submitBtn = document.getElementById('decisionSubmitBtn');
+    submitBtn.className = 'btn fw-semibold ' + (isApprove ? 'btn-success' : 'btn-danger');
+    submitBtn.innerHTML = isApprove
+      ? '<i class="bi bi-check-circle me-1"></i>Confirm Approve'
+      : '<i class="bi bi-x-circle me-1"></i>Confirm Reject';
+  });
+}
 </script>
+
+<!-- Decision Modal -->
+<div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-4 overflow-hidden">
+      <div class="modal-header bg-success text-white" id="decisionModalHeader">
+        <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="decisionForm">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-1">Proposal:</p>
+          <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comments / Recommendations <span class="text-muted fw-normal">(optional)</span></label>
+            <textarea class="form-control" name="comment" id="decisionComment" rows="4"
+              placeholder="Enter feedback or recommendations for the student group..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success fw-semibold" id="decisionSubmitBtn">
+            <i class="bi bi-check-circle me-1"></i>Confirm
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>

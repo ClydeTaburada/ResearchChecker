@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – {{ group.group_name or group.username }} Proposals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('panelist_dashboard') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+      <span class="badge bg-light text-primary ms-1 small">Panelist</span>
+    </a>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+        <i class="bi bi-person-workspace text-primary me-1"></i>
+        {{ user.username }} &ndash; {{ (user.department_name or '').split(' – ')[0] }}
+      </span>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-box-arrow-right me-1"></i>Logout
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Flash Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3" role="alert">
+          {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- Breadcrumb -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('panelist_dashboard', active_tab='groups') }}" class="text-decoration-none">
+          <i class="bi bi-people-fill me-1"></i>My Assigned Groups
+        </a>
+      </li>
+      <li class="breadcrumb-item active">{{ group.group_name or group.username }}</li>
+    </ol>
+  </nav>
+
+  <!-- Group Info Header -->
+  <div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+      <div class="row align-items-center g-3">
+        <div class="col-auto">
+          <div class="bg-primary text-white rounded-3 d-flex align-items-center justify-content-center"
+               style="width:64px;height:64px;">
+            <i class="bi bi-people-fill fs-2"></i>
+          </div>
+        </div>
+        <div class="col">
+          <div class="text-muted small fw-semibold text-uppercase">
+            {{ group.department_name.split(' – ')[0] if group.department_name else '' }}
+          </div>
+          <h4 class="fw-bold mb-0">{{ group.group_name or group.username }}</h4>
+          <div class="text-muted small">{{ group.program_name or '' }}</div>
+        </div>
+        <div class="col-auto d-flex gap-4 flex-wrap text-center border-start ps-4">
+          <div>
+            <div class="text-muted small">Group Code</div>
+            <div class="fw-bold text-primary">{{ group.username }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">Team Leader</div>
+            <div class="fw-bold">{{ group.team_leader or '—' }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">Adviser</div>
+            <div class="fw-bold">{{ group.adviser or '—' }}</div>
+          </div>
+          <div>
+            <div class="text-muted small">Proposals</div>
+            <div class="fw-bold">{{ submissions | length }} / 3</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Members -->
+      {% set member_list = [] %}
+      {% if group.member_positions %}
+        {% set member_list = group.member_positions | from_json %}
+      {% elif group.members %}
+        {% set raw = group.members | from_json %}
+        {% set member_list = raw %}
+      {% endif %}
+      {% if member_list %}
+      <div class="mt-3 d-flex flex-wrap gap-2 align-items-center">
+        <span class="text-muted small fw-semibold me-1"><i class="bi bi-people me-1"></i>Members:</span>
+        {% for m in member_list %}
+          {% if m is mapping %}
+            <span class="badge bg-light text-dark border">
+              {% if m.position %}<span class="text-muted">{{ m.position }}:</span>{% endif %}
+              {{ m.name }}
+            </span>
+          {% else %}
+            <span class="badge bg-light text-dark border">{{ m }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- Status summary badges -->
+      <div class="d-flex gap-2 flex-wrap mt-3">
+        {% set approved_ct = submissions | selectattr('status','equalto','Approved') | list | length %}
+        {% set rejected_ct = submissions | selectattr('status','equalto','Rejected') | list | length %}
+        {% set pending_ct  = submissions | selectattr('status','equalto','Pending')  | list | length %}
+        <span class="badge bg-success px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>{{ approved_ct }} Approved</span>
+        <span class="badge bg-danger px-3 py-2"><i class="bi bi-x-circle-fill me-1"></i>{{ rejected_ct }} Rejected</span>
+        <span class="badge bg-warning text-dark px-3 py-2"><i class="bi bi-hourglass-split me-1"></i>{{ pending_ct }} Pending</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Proposals ── -->
+  {% if submissions %}
+  <div class="d-flex flex-column gap-5">
+    {% for s in submissions %}
+
+    {% if s.status == 'Approved' %}{% set accent_cls = 'success' %}
+    {% elif s.status == 'Rejected' %}{% set accent_cls = 'danger' %}
+    {% else %}{% set accent_cls = 'warning' %}{% endif %}
+
+    <div class="card border-0 shadow rounded-4 overflow-hidden proposal-card-{{ accent_cls }}"
+         id="proposal-{{ s.id }}">
+
+      <!-- Card header -->
+      <div class="card-header py-4 px-4 bg-white border-bottom">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div class="flex-grow-1">
+            <span class="badge bg-dark fw-semibold mb-2 px-3">
+              Proposed Capstone Title #{{ loop.index }}
+            </span>
+            <h4 class="fw-bold text-uppercase mb-1 lh-base">{{ s.title }}</h4>
+            <span class="text-muted small">{{ s.program_name or group.program_name or '' }}</span>
+          </div>
+          <div class="d-flex flex-column align-items-end gap-2">
+            <!-- Status badge -->
+            <span class="badge fs-6 px-3 py-2 bg-{{ accent_cls }}{% if accent_cls == 'warning' %} text-dark{% endif %}">
+              {% if s.status == 'Approved' %}✅ Approved
+              {% elif s.status == 'Rejected' %}❌ Rejected
+              {% else %}⏳ Pending{% endif %}
+            </span>
+            <!-- Approve / Reject buttons (only for pending, or allow re-review) -->
+            {% if s.status == 'Pending' %}
+            <div class="d-flex gap-1">
+              <button class="btn btn-sm btn-success fw-semibold decision-btn"
+                data-action="approve"
+                data-url="{{ url_for('panelist_approve', entry_id=s.id) }}"
+                data-title="{{ s.title | e }}"
+                data-bs-toggle="modal" data-bs-target="#decisionModal">
+                <i class="bi bi-check-lg me-1"></i>Approve
+              </button>
+              <button class="btn btn-sm btn-danger fw-semibold decision-btn"
+                data-action="reject"
+                data-url="{{ url_for('panelist_reject', entry_id=s.id) }}"
+                data-title="{{ s.title | e }}"
+                data-bs-toggle="modal" data-bs-target="#decisionModal">
+                <i class="bi bi-x-lg me-1"></i>Reject
+              </button>
+            </div>
+            {% else %}
+            <button class="btn btn-sm btn-outline-secondary fw-semibold decision-btn"
+              data-action="re-review"
+              data-url="{{ url_for('panelist_approve', entry_id=s.id) }}"
+              data-title="{{ s.title | e }}"
+              data-bs-toggle="modal" data-bs-target="#decisionModal">
+              <i class="bi bi-arrow-repeat me-1"></i>Re-review
+            </button>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Status checkboxes (paper-form style) -->
+        <div class="d-flex gap-4 align-items-center mt-3 p-3 bg-light rounded-3 border">
+          <span class="fw-semibold text-muted small text-uppercase">Status:</span>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" disabled
+                   {% if s.status == 'Approved' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold text-success">Approved</label>
+          </div>
+          <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" disabled
+                   {% if s.status == 'Rejected' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold text-danger">Rejected</label>
+          </div>
+        </div>
+
+        <!-- Comments / Recommendations -->
+        <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }}">
+          <div class="text-muted small fw-semibold mb-1">
+            <i class="bi bi-chat-quote-fill text-primary me-1"></i>Comments / Recommendations
+          </div>
+          {% if s.comments %}
+            <p class="mb-0">{{ s.comments }}</p>
+          {% else %}
+            <p class="mb-0 text-muted fst-italic small">No comments yet.</p>
+          {% endif %}
+        </div>
+      </div><!-- /card-header -->
+
+      <!-- ── Proposal detail sections ── -->
+      <div class="card-body px-4 py-4">
+        <div class="row g-4">
+
+          <!-- Research Agenda -->
+          <div class="col-md-6">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda</div>
+              {% if s.research_agenda %}
+                <p class="mb-0">{{ s.research_agenda }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Research Gap -->
+          <div class="col-md-6">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-search text-warning me-1"></i>Research Gap</div>
+              {% if s.research_gap %}
+                <p class="mb-0 preserve-lines">{{ s.research_gap }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Overview -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology</div>
+              {% if s.overview %}
+                <p class="mb-0 preserve-lines">{{ s.overview }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Purpose Statement -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement</div>
+              {% if s.purpose_statement %}
+                <p class="mb-0 preserve-lines">{{ s.purpose_statement }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Theories -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-book-fill me-1"></i>Supporting Theories</div>
+              <div class="text-muted small mb-2 fst-italic">At least 2 theories with proponents.</div>
+              {% if s.supporting_theories %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_theories }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Literature -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-journal-bookmark-fill me-1"></i>Supporting Literature</div>
+              <div class="text-muted small mb-2 fst-italic">At least 2 literature references.</div>
+              {% if s.supporting_literature %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_literature }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Supporting Systems -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies</div>
+              <div class="text-muted small mb-2 fst-italic">Minimum of 2 systems/studies.</div>
+              {% if s.supporting_systems %}
+                <p class="mb-0 preserve-lines">{{ s.supporting_systems }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- References -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label">
+                <i class="bi bi-link-45deg text-secondary me-1"></i>References
+                <span class="text-muted fw-normal">(APA Format, alphabetical order)</span>
+              </div>
+              {% if s.references_text %}
+                <p class="mb-0 preserve-lines">{{ s.references_text }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Objectives -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-list-check text-primary me-1"></i>Objectives</div>
+              {% if s.objectives %}
+                <p class="mb-0 preserve-lines">{{ s.objectives }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Benefits -->
+          <div class="col-md-6">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study</div>
+              {% if s.benefits %}
+                <p class="mb-0 preserve-lines">{{ s.benefits }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Scope -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope</div>
+              {% if s.scope %}
+                <p class="mb-0 preserve-lines">{{ s.scope }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Limitations -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations</div>
+              {% if s.limitations %}
+                <p class="mb-0 preserve-lines">{{ s.limitations }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Target Users -->
+          <div class="col-md-4">
+            <div class="proposal-section h-100">
+              <div class="section-label"><i class="bi bi-people-fill text-success me-1"></i>Target Users</div>
+              {% if s.target_users %}
+                <p class="mb-0 preserve-lines">{{ s.target_users }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- UN SDGs -->
+          <div class="col-12">
+            <div class="proposal-section">
+              <div class="section-label"><i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)</div>
+              <div class="text-muted small mb-2 fst-italic">How this research contributes to the field.</div>
+              {% if s.sdgs %}
+                <p class="mb-0 preserve-lines">{{ s.sdgs }}</p>
+              {% else %}
+                <p class="mb-0 placeholder-text">Not yet filled in.</p>
+              {% endif %}
+            </div>
+          </div>
+
+        </div><!-- /row -->
+      </div><!-- /card-body -->
+    </div><!-- /card -->
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-journal-plus text-muted" style="font-size:3rem;"></i>
+    <h5 class="text-muted mt-3">No proposals submitted yet</h5>
+    <p class="text-muted small">This group has not submitted any proposals.</p>
+  </div>
+  {% endif %}
+
+</div><!-- /container-fluid -->
+
+<style>
+.proposal-section {
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: .6rem;
+  padding: 1rem 1.1rem;
+}
+.section-label {
+  font-size: .78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #495057;
+  margin-bottom: .5rem;
+}
+.placeholder-text {
+  color: #adb5bd;
+  font-style: italic;
+  font-size: .85rem;
+}
+.preserve-lines { white-space: pre-wrap; }
+.proposal-card-success { border-left: 6px solid #198754 !important; }
+.proposal-card-danger  { border-left: 6px solid #dc3545 !important; }
+.proposal-card-warning { border-left: 6px solid #ffc107 !important; }
+</style>
+
+<footer class="footer-bar text-center py-3 mt-auto">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<!-- ==================== DECISION MODAL ==================== -->
+<div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-4 overflow-hidden">
+      <div class="modal-header bg-success text-white" id="decisionModalHeader">
+        <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="decisionForm">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-1">Proposal:</p>
+          <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">
+              Comments / Recommendations
+              <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <textarea class="form-control" name="comment" id="decisionComment" rows="4"
+              placeholder="Enter feedback or recommendations for the student group..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success fw-semibold" id="decisionSubmitBtn">
+            <i class="bi bi-check-circle me-1"></i>Confirm
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const decisionModal = document.getElementById('decisionModal');
+if (decisionModal) {
+  decisionModal.addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    const action    = btn.dataset.action;
+    const url       = btn.dataset.url;
+    const title     = btn.dataset.title;
+    const isApprove = action === 'approve';
+    const isReview  = action === 're-review';
+
+    document.getElementById('decisionModalTitle').textContent =
+      isApprove ? 'Approve Proposal' : isReview ? 'Re-review Proposal' : 'Reject Proposal';
+    document.getElementById('decisionModalHeader').className =
+      'modal-header ' + (isApprove || isReview ? 'bg-success text-white' : 'bg-danger text-white');
+    document.getElementById('decisionProposalTitle').textContent = title;
+    document.getElementById('decisionForm').action = url;
+    document.getElementById('decisionComment').value = '';
+
+    const submitBtn = document.getElementById('decisionSubmitBtn');
+    submitBtn.className = 'btn fw-semibold ' + (isApprove || isReview ? 'btn-success' : 'btn-danger');
+    submitBtn.innerHTML = isApprove || isReview
+      ? '<i class="bi bi-check-circle me-1"></i>Confirm Approve'
+      : '<i class="bi bi-x-circle me-1"></i>Confirm Reject';
+  });
+}
+</script>
+</body>
+</html>
