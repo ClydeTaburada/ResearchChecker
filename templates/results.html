@@ -34,7 +34,7 @@
     </a>
     <div class="d-flex align-items-center gap-2 ms-auto">
       {% if user %}
-        <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+        <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
           {% if user.role == 'admin' %}
             <i class="bi bi-shield-fill-check text-danger me-1"></i>
           {% elif user.role == 'dept_admin' %}
@@ -64,6 +64,9 @@
         <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
           <i class="bi bi-clock-history me-1"></i>History
         </a>
+        <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-person-circle me-1"></i>Profile
+        </a>
         <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
           <i class="bi bi-box-arrow-right me-1"></i>Logout
         </a>
@@ -82,8 +85,8 @@
   </div>
 
   <!-- Proposed Research Summary -->
-  <div class="card border-0 shadow-sm rounded-4 mb-4">
-    <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+  <div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
       <h5 class="mb-0"><i class="bi bi-file-earmark-text-fill me-2"></i>Proposed Research</h5>
     </div>
     <div class="card-body p-4">
@@ -117,7 +120,7 @@
   </div>
 
   <!-- Overall Verdict Banner -->
-  <div class="alert alert-{{ result.overall.color }} rounded-4 shadow-sm py-4 px-4 mb-4 d-flex align-items-center gap-3 overall-verdict">
+  <div class="alert alert-{{ result.overall.color }} rounded-3 shadow-sm py-4 px-4 mb-4 d-flex align-items-center gap-3 overall-verdict">
     <div class="verdict-icon-lg">{{ result.overall.icon }}</div>
     <div>
       <h4 class="mb-1 fw-bold">{{ result.overall.message }}</h4>
@@ -130,8 +133,8 @@
 
   <!-- Rejection Risk -->
   {% if rejection_risk %}
-  <div class="card border-{{ rejection_risk.color }} border-opacity-50 rounded-4 shadow-sm mb-4">
-    <div class="card-header bg-{{ rejection_risk.color }} bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+  <div class="card border-{{ rejection_risk.color }} border-opacity-50 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-{{ rejection_risk.color }} bg-opacity-10 rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
       <i class="bi bi-slash-circle-fill fs-5 text-{{ rejection_risk.color }}"></i>
       <h6 class="mb-0 fw-semibold text-{{ rejection_risk.color }}">Panel Rejection Risk</h6>
       <span class="badge bg-{{ rejection_risk.color }} ms-auto {% if rejection_risk.color == 'warning' %}text-dark{% endif %}">
@@ -154,8 +157,8 @@
 
   <!-- Title Revision Recommendations -->
   {% if result.title_recommendations %}
-  <div class="card border-warning border-opacity-50 rounded-4 shadow-sm mb-4">
-    <div class="card-header bg-warning bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+  <div class="card border-warning border-opacity-50 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-warning bg-opacity-10 rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
       <i class="bi bi-pencil-square fs-5 text-warning"></i>
       <h6 class="mb-0 fw-semibold text-warning">Title Revision Recommendations</h6>
       <span class="badge bg-warning text-dark ms-auto">{{ result.title_recommendations | length }} suggestions</span>
@@ -175,6 +178,7 @@
               <p class="mb-0 text-muted small"><i class="bi bi-info-circle me-1 text-warning"></i>{{ rec.reason }}</p>
               {% if user and user.role == 'student' and sub_count < 3 %}
               <form method="POST" action="{{ url_for('analyze_route') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="title"       value="{{ rec.title }}">
                 <input type="hidden" name="objectives"  value="{{ proposed_objectives }}">
                 <input type="hidden" name="scope"       value="{{ proposed_scope }}">
@@ -198,8 +202,8 @@
 
   <!-- Agenda Alignment -->
   {% if result.agenda_alignment %}
-  <div class="card border-success border-opacity-25 rounded-4 shadow-sm mb-4">
-    <div class="card-header bg-success bg-opacity-10 rounded-top-4 py-3 px-4">
+  <div class="card border-success border-opacity-25 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-success bg-opacity-10 rounded-top-3 py-3 px-4">
       <h6 class="mb-0 text-success fw-semibold"><i class="bi bi-award-fill me-2"></i>Research Agenda Alignment</h6>
     </div>
     <div class="card-body px-4 py-3">
@@ -215,8 +219,8 @@
 
   <!-- Suggestions -->
   {% if result.suggestions %}
-  <div class="card border-info border-opacity-25 rounded-4 shadow-sm mb-4">
-    <div class="card-header bg-info bg-opacity-10 rounded-top-4 py-3 px-4">
+  <div class="card border-info border-opacity-25 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-info bg-opacity-10 rounded-top-3 py-3 px-4">
       <h6 class="mb-0 text-info fw-semibold"><i class="bi bi-lightbulb-fill me-2"></i>Smart Suggestions</h6>
     </div>
     <div class="card-body px-4 py-3">
@@ -245,7 +249,7 @@
 
   <!-- Results Table -->
   {% if result.results %}
-  <div class="card border-0 shadow-sm rounded-4 mb-5">
+  <div class="card border-0 shadow-sm rounded-3 mb-5">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0" id="resultsTable">
         <thead class="table-dark">
@@ -266,6 +270,51 @@
             <td class="text-muted">{{ loop.index }}</td>
             <td>
               <span class="fw-semibold">{{ item.title }}</span>
+              {% if item.title_sim is not none %}
+              <button class="btn btn-link btn-sm p-0 ms-2 text-muted"
+                      type="button"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#breakdown-{{ loop.index }}"
+                      style="font-size:.72rem; text-decoration:none;">
+                <i class="bi bi-bar-chart-line me-1"></i>Field Breakdown
+              </button>
+              <div class="collapse mt-2" id="breakdown-{{ loop.index }}">
+                <div class="border rounded-2 p-2 bg-light" style="font-size:.74rem;">
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="text-muted" style="width:72px;">Title</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
+                           style="width:{{ item.title_sim }}%"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.title_sim }}%</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="text-muted" style="width:72px;">Objectives</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
+                           style="width:{{ item.obj_sim }}%"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.obj_sim }}%</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="text-muted" style="width:72px;">Scope</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
+                           style="width:{{ item.scope_sim }}%"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.scope_sim }}%</span>
+                  </div>
+                  {% if item.scope %}
+                  <div class="mt-2 pt-2 border-top">
+                    <small class="text-muted d-block"><i class="bi bi-bounding-box me-1"></i><em>{{ item.scope[:160] }}{% if item.scope|length > 160 %}…{% endif %}</em></small>
+                  </div>
+                  {% endif %}
+                </div>
+              </div>
+              {% endif %}
               {% if item.objectives %}
               <div class="mt-1">
                 <small class="text-muted">
@@ -302,7 +351,7 @@
               {% endif %}
             </td>
             <td>
-              <span class="badge rounded-pill
+              <span class="badge rounded-3
                 {% if item.color == 'danger' %}bg-danger
                 {% elif item.color == 'warning' %}bg-warning text-dark
                 {% else %}bg-success
@@ -334,12 +383,12 @@
   {% set is_duplicate  = (overall_color == 'danger') %}
   {% set is_similar    = (overall_color == 'warning') %}
   {% set is_clean      = (overall_color == 'success') %}
-  <div class="card rounded-4 shadow-sm mb-4
+  <div class="card rounded-3 shadow-sm mb-4
     {% if sub_count >= 3 or is_duplicate %}border-danger
     {% elif is_similar %}border-warning
     {% else %}border-success{% endif %}
     border-opacity-50">
-    <div class="card-header rounded-top-4 py-3 px-4
+    <div class="card-header rounded-top-3 py-3 px-4
       {% if sub_count >= 3 or is_duplicate %}bg-danger
       {% elif is_similar %}bg-warning
       {% else %}bg-success{% endif %}
@@ -398,6 +447,7 @@
           <p class="mb-0 small">Your revision notes will be attached to the proposal for your coordinator and panel to review.</p>
         </div>
         <form method="POST" action="{{ url_for('submit_proposal') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="title"      value="{{ proposed_title }}">
           <input type="hidden" name="objectives" value="{{ proposed_objectives }}">
           <input type="hidden" name="scope"      value="{{ proposed_scope }}">
@@ -415,8 +465,8 @@
           </div>
           <div class="d-flex gap-2 flex-wrap align-items-center">
             <button type="submit" class="btn btn-warning fw-semibold text-dark"
-                    onclick="return confirm('Submit this proposal with revision notes for coordinator review?')">
-              <i class="bi bi-send-fill me-2"></i>Submit with Revision Notes
+                    onclick="return confirm('Save this as a draft? You can submit for review after saving all 3 proposals.')">
+              <i class="bi bi-floppy me-2"></i>Save as Draft (with notes)
               <span class="badge bg-dark text-warning ms-2">{{ sub_count + 1 }}/3</span>
             </button>
             <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
@@ -430,9 +480,10 @@
         <p class="text-muted small mb-3">
           <i class="bi bi-check-circle-fill me-1 text-success"></i>
           Your proposed title passed the similarity check (<strong>{{ top_score }}%</strong> — below 70% threshold).
-          You can submit it as a formal proposal for coordinator review.
+          Save it as a draft; once you have all 3, you can submit them all for panel review.
         </p>
         <form method="POST" action="{{ url_for('submit_proposal') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="title"      value="{{ proposed_title }}">
           <input type="hidden" name="objectives" value="{{ proposed_objectives }}">
           <input type="hidden" name="scope"      value="{{ proposed_scope }}">
@@ -440,8 +491,8 @@
           <input type="hidden" name="dept_id"    value="{{ dept_id or '' }}">
           <input type="hidden" name="prog_id"    value="{{ prog_id or '' }}">
           <button type="submit" class="btn btn-success fw-semibold"
-                  onclick="return confirm('Submit this proposal for coordinator review?')">
-            <i class="bi bi-send-fill me-2"></i>Submit Proposal
+                  onclick="return confirm('Save this as a draft? You can submit for review after saving all 3 proposals.')">
+            <i class="bi bi-floppy me-2"></i>Save as Draft
             <span class="badge bg-white text-success ms-2">{{ sub_count + 1 }}/3</span>
           </button>
         </form>

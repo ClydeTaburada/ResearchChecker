@@ -23,12 +23,30 @@
       <span class="badge bg-accent text-dark ms-1 small">Coordinator</span>
     </a>
     <div class="d-flex align-items-center gap-2 ms-auto">
-      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
         <i class="bi bi-person-badge-fill text-info me-1"></i>
         {{ user.username }} &ndash; {{ (user.department_name or '').split(' – ')[0] }}
       </span>
+      {% if coord_programs %}
+      <span class="d-flex gap-1 flex-wrap">
+        {% for p in coord_programs %}
+          <span class="badge bg-info text-dark px-2 py-1 rounded-3" style="font-size:.7rem" title="Assigned program">
+            <i class="bi bi-mortarboard-fill me-1"></i>{{ p.name.split(' in ')[-1] if ' in ' in p.name else p.name }}
+          </span>
+        {% endfor %}
+      </span>
+      {% endif %}
+      <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-bar-chart me-1"></i>Analytics
+      </a>
+      <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-clock-history me-1"></i>Log
+      </a>
       <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
         <i class="bi bi-search me-1"></i>Run Check
+      </a>
+      <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-person-circle me-1"></i>Profile
       </a>
       <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
         <i class="bi bi-box-arrow-right me-1"></i>Logout
@@ -58,10 +76,10 @@
       <p class="text-muted mb-0 small">{{ user.department_name or 'Your Department' }}</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <span class="badge bg-info px-3 py-2 rounded-pill">
+      <span class="badge bg-info px-3 py-2 rounded-3">
         <i class="bi bi-people-fill me-1"></i>{{ groups | length }} group(s)
       </span>
-      <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
+      <span class="badge bg-warning text-dark px-3 py-2 rounded-3">
         <i class="bi bi-hourglass-split me-1"></i>
         {{ research | selectattr('status', 'equalto', 'Pending') | list | length }} pending
       </span>
@@ -86,140 +104,227 @@
 
   <!-- ==================== GROUPS TAB ==================== -->
   {% if active_tab == 'groups' %}
-  <div class="row g-4">
-
-    <!-- Groups Table -->
-    <div class="col-xl-8">
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4 d-flex align-items-center justify-content-between">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-people-fill me-2"></i>Student Group Accounts</h6>
-          <button class="btn btn-accent btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addGroupModal">
-            <i class="bi bi-person-plus-fill me-1"></i>New Group
-          </button>
+  <!-- Action bar: compact deadline + Add Section button -->
+  <div class="d-flex flex-wrap align-items-start gap-3 mb-4">
+    <div class="card border-0 shadow-sm rounded-3 flex-grow-1" style="min-width:280px;max-width:540px">
+      <div class="card-header bg-warning text-dark rounded-top-3 py-2 px-3 d-flex align-items-center justify-content-between">
+        <span class="fw-semibold small"><i class="bi bi-calendar-event-fill me-1"></i>Submission Deadline</span>
+        {% if deadline %}
+        <form method="POST" action="{{ url_for('coordinator_set_deadline') }}" class="mb-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="clear">
+          <button class="btn btn-sm btn-outline-danger py-0 px-1" title="Clear deadline"><i class="bi bi-x-circle"></i></button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="card-body p-3">
+        {% if deadline %}
+        <div class="mb-2 d-flex align-items-baseline gap-2 flex-wrap">
+          <span class="fw-semibold small">{{ deadline.label }}:</span>
+          <span class="fw-bold text-warning">{{ deadline.deadline_date }}</span>
+          <span class="small text-muted" id="deadlineCountdown" data-deadline="{{ deadline.deadline_date }}"></span>
         </div>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" id="groupsTable">
-            <thead class="table-light">
-              <tr>
-                <th>Username</th>
-                <th>Group Name</th>
-                <th>Team Leader</th>
-                <th>Program</th>
-                <th class="text-center">Proposals</th>
-                <th>Panel</th>
-                <th class="text-center" width="160">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for g in groups %}
-              <tr>
-                <td class="fw-semibold">{{ g.username }}</td>
-                <td>{{ g.group_name or '—' }}</td>
-                <td>{{ g.team_leader or '—' }}</td>
-                <td>
-                  {% if g.program_name %}
-                    <span class="badge bg-info text-dark">{{ g.program_name.replace('Bachelor of Science in ', 'BS ').replace('Bachelor of ', 'B. ') }}</span>
-                  {% else %}—{% endif %}
-                </td>
-                <td class="text-center">
-                  <span class="badge {% if g.sub_count >= 3 %}bg-danger{% elif g.sub_count > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-                    {{ g.sub_count }}/3
-                  </span>
-                </td>
-                <td style="min-width:160px">
-                  {% set chair = g.panelists | selectattr('role','equalto','chairman') | list %}
-                  {% set members = g.panelists | selectattr('role','equalto','member') | list %}
-                  {% if chair %}
-                    <div class="mb-1">
-                      <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chair: {{ chair[0].username }}</span>
-                    </div>
-                  {% endif %}
-                  {% for m in members %}
-                    <span class="badge bg-secondary me-1 mb-1"><i class="bi bi-person-fill me-1"></i>{{ m.username }}</span>
-                  {% endfor %}
-                  {% if not g.panelists %}
-                    <span class="text-muted small fst-italic">No panel yet</span>
-                  {% endif %}
-                </td>
-                <td class="text-center">
-                  <div class="d-flex gap-1 justify-content-center flex-wrap">
-                    <button class="btn btn-sm btn-outline-success"
-                            data-bs-toggle="modal" data-bs-target="#assignPanelModal"
-                            data-id="{{ g.id }}"
-                            data-groupname="{{ g.group_name or g.username }}"
-                            data-chairman="{{ (g.panelists | selectattr('role','equalto','chairman') | list | first).panelist_id if (g.panelists | selectattr('role','equalto','chairman') | list) else '' }}"
-                            data-members="{{ g.panelists | selectattr('role','equalto','member') | map(attribute='panelist_id') | list | tojson }}"
-                            title="Assign Panel">
-                      <i class="bi bi-person-workspace"></i>
-                    </button>
-                    <button class="btn btn-sm btn-outline-primary"
-                            data-bs-toggle="modal" data-bs-target="#editGroupModal"
-                            data-id="{{ g.id }}"
-                            data-username="{{ g.username }}"
-                            data-group="{{ g.group_name or '' }}"
-                            data-leader="{{ g.team_leader or '' }}"
-                            data-members="{{ (g.members or '[]') | string }}"
-                            data-adviser="{{ g.adviser or '' }}"
-                            data-prog="{{ g.program_id or '' }}"
-                            title="Edit">
-                      <i class="bi bi-pencil-fill"></i>
-                    </button>
-                    <button class="btn btn-sm btn-outline-secondary"
-                            data-bs-toggle="modal" data-bs-target="#resetGroupPwModal"
-                            data-id="{{ g.id }}"
-                            data-username="{{ g.username }}"
-                            title="Reset Password">
-                      <i class="bi bi-key-fill"></i>
-                    </button>
-                    <form method="POST" action="{{ url_for('coordinator_delete_group', group_id=g.id) }}"
-                          onsubmit="return confirm('Delete group account {{ g.username }}? This will also remove their submitted proposals.')">
-                      <button class="btn btn-sm btn-outline-danger" title="Delete">
-                        <i class="bi bi-trash-fill"></i>
-                      </button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+        {% else %}
+        <p class="text-muted small mb-2">No deadline set.</p>
+        {% endif %}
+        <form method="POST" action="{{ url_for('coordinator_set_deadline') }}" class="row g-2 align-items-end">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="set">
+          <div class="col">
+            <input type="text" class="form-control form-control-sm" name="label" value="{{ deadline.label if deadline else 'Submission Deadline' }}" placeholder="Label" />
+          </div>
+          <div class="col-auto">
+            <input type="date" class="form-control form-control-sm" name="deadline_date" value="{{ deadline.deadline_date if deadline else '' }}" required />
+          </div>
+          <div class="col-auto">
+            <button type="submit" class="btn btn-warning btn-sm fw-semibold">
+              <i class="bi bi-calendar-check me-1"></i>{{ 'Update' if deadline else 'Set' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
-
-    <!-- Info sidebar -->
-    <div class="col-xl-4">
-      <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-header bg-info text-white rounded-top-4 py-3 px-4">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle-fill me-2"></i>Group Account Rules</h6>
-        </div>
-        <div class="card-body px-4 py-3">
-          <ul class="list-unstyled mb-0 small text-secondary">
-            <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>One account per research group</li>
-            <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Must have a Team Leader</li>
-            <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Members listed as comma-separated names</li>
-            <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Adviser can be added later if unavailable</li>
-            <li class="mb-2"><i class="bi bi-exclamation-circle-fill text-warning me-2"></i>Each group may submit <strong>up to 3 proposals</strong></li>
-            <li><i class="bi bi-exclamation-circle-fill text-warning me-2"></i>Proposals start as <strong>Pending</strong> until reviewed</li>
-          </ul>
-        </div>
-      </div>
-
-      {% if programs %}
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-secondary text-white rounded-top-4 py-3 px-4">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard-fill me-2"></i>Programs in Your Dept</h6>
-        </div>
-        <ul class="list-group list-group-flush rounded-bottom-4">
-          {% for p in programs %}
-          <li class="list-group-item py-2 px-4 small">{{ p.name }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% endif %}
+    <div class="ms-auto pt-1">
+      <button class="btn btn-accent fw-semibold" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+        <i class="bi bi-folder-plus me-1"></i>New Section
+      </button>
     </div>
-
   </div>
+
+  {# ── groups within one section ── #}
+  {% macro render_section_table(sect_groups) %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Username</th>
+          <th>Group Name</th>
+          <th>Team Leader</th>
+          <th class="text-center">Proposals</th>
+          <th>Panel</th>
+          <th class="text-center" style="width:180px">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for g in sect_groups %}
+        <tr>
+          <td class="fw-semibold">{{ g.username }}</td>
+          <td>{{ g.group_name or '—' }}</td>
+          <td>{{ g.team_leader or '—' }}</td>
+          <td class="text-center">
+            <span class="badge {% if g.sub_count >= 3 %}bg-danger{% elif g.sub_count > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ g.sub_count }}/3
+            </span>
+          </td>
+          <td style="min-width:150px">
+            {% set chair = g.panelists | selectattr('role','equalto','chairman') | list %}
+            {% set membs = g.panelists | selectattr('role','equalto','member') | list %}
+            {% if chair %}
+              <div class="mb-1"><span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chair: {{ chair[0].username }}</span></div>
+            {% endif %}
+            {% for m in membs %}
+              <span class="badge bg-secondary me-1 mb-1"><i class="bi bi-person-fill me-1"></i>{{ m.username }}</span>
+            {% endfor %}
+            {% if not g.panelists %}<span class="text-muted small fst-italic">No panel yet</span>{% endif %}
+          </td>
+          <td class="text-center">
+            <div class="d-flex gap-1 justify-content-center align-items-center flex-nowrap">
+              <button class="btn btn-sm btn-outline-success"
+                      data-bs-toggle="modal" data-bs-target="#assignPanelModal"
+                      data-id="{{ g.id }}"
+                      data-groupname="{{ g.group_name or g.username }}"
+                      data-chairman="{{ (g.panelists | selectattr('role','equalto','chairman') | list | first).panelist_id if (g.panelists | selectattr('role','equalto','chairman') | list) else '' }}"
+                      data-members="{{ g.panelists | selectattr('role','equalto','member') | map(attribute='panelist_id') | list | tojson }}"
+                      title="Assign Panel"><i class="bi bi-person-workspace"></i></button>
+              <button class="btn btn-sm btn-outline-primary"
+                      data-bs-toggle="modal" data-bs-target="#editGroupModal"
+                      data-id="{{ g.id }}"
+                      data-username="{{ g.username }}"
+                      data-group="{{ g.group_name or '' }}"
+                      data-leader="{{ g.team_leader or '' }}"
+                      data-members="{{ (g.members or '[]') | string }}"
+                      data-adviser="{{ g.adviser or '' }}"
+                      data-prog="{{ g.program_id or '' }}"
+                      data-year="{{ g.year or '' }}"
+                      data-section="{{ g.section_id or '' }}"
+                      title="Edit"><i class="bi bi-pencil-fill"></i></button>
+              <a href="{{ url_for('coordinator_group_view', group_id=g.id) }}"
+                 class="btn btn-sm btn-outline-info" title="View Titles"><i class="bi bi-card-list"></i></a>
+              <button class="btn btn-sm btn-outline-secondary"
+                      data-bs-toggle="modal" data-bs-target="#resetGroupPwModal"
+                      data-id="{{ g.id }}"
+                      data-username="{{ g.username }}"
+                      title="Reset Password"><i class="bi bi-key-fill"></i></button>
+              <form method="POST" action="{{ url_for('coordinator_delete_group', group_id=g.id) }}"
+                    style="margin:0"
+                    onsubmit="return confirm('Delete group account {{ g.username }}?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash-fill"></i></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-3 small fst-italic">No groups yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endmacro %}
+
+  {# ── derive sorted unique years from sections ── #}
+  {% set sect_years = sections | map(attribute='year') | list | sort(reverse=true) | unique | list %}
+
+  {% if not sections and not groups %}
+  <div class="text-center py-5 text-muted">
+    <i class="bi bi-folder2-open fs-1 d-block mb-3"></i>
+    <p class="mb-1 fw-semibold">No sections yet.</p>
+    <p class="small mb-3">Create a section first (e.g. "3-A"), then add groups inside it.</p>
+    <button class="btn btn-accent" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+      <i class="bi bi-folder-plus me-1"></i>Create First Section
+    </button>
+  </div>
+  {% endif %}
+
+  {# ── Year (collapsible) → Section → Groups ── #}
+  <div class="accordion" id="yearsAccordion">
+  {% for yr in sect_years %}
+  {% set yr_sections = sections | selectattr('year', 'equalto', yr) | list %}
+  {% set yr_slug = yr | string %}
+  <div class="accordion-item border-0 shadow-sm rounded-3 mb-3 overflow-hidden">
+    <h2 class="accordion-header" id="yearHeading{{ yr_slug }}">
+      <button class="accordion-button {% if not loop.first %}collapsed{% endif %} fw-bold bg-white text-primary"
+              type="button"
+              data-bs-toggle="collapse"
+              data-bs-target="#yearCollapse{{ yr_slug }}"
+              aria-expanded="{{ 'true' if loop.first else 'false' }}"
+              aria-controls="yearCollapse{{ yr_slug }}">
+        <i class="bi bi-calendar2-week-fill me-2 text-primary"></i>
+        {{ yr }}
+        <span class="badge bg-primary ms-2 fw-normal" style="font-size:.72rem">
+          {{ yr_sections | length }} section{{ 's' if yr_sections | length != 1 else '' }}
+        </span>
+        <button class="btn btn-sm btn-outline-primary ms-3"
+                style="font-size:.75rem;padding:.15rem .5rem"
+                data-bs-toggle="modal" data-bs-target="#addSectionModal"
+                data-year="{{ yr }}"
+                onclick="event.stopPropagation()"
+                title="Add section for {{ yr }}">
+          <i class="bi bi-folder-plus me-1"></i>Add Section
+        </button>
+      </button>
+    </h2>
+    <div id="yearCollapse{{ yr_slug }}"
+         class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
+         aria-labelledby="yearHeading{{ yr_slug }}"
+         data-bs-parent="#yearsAccordion">
+      <div class="accordion-body p-3">
+        {% for sec in yr_sections %}
+        {% set sec_groups = groups | selectattr('section_id', 'equalto', sec.id) | list %}
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+          <div class="card-header py-2 px-4 bg-light d-flex align-items-center justify-content-between">
+            <span class="fw-semibold"><i class="bi bi-collection-fill me-2 text-primary"></i>Section {{ sec.name }}</span>
+            <div class="d-flex gap-2 align-items-center">
+              <span class="badge bg-secondary rounded-3">{{ sec_groups | length }} group{{ 's' if sec_groups | length != 1 else '' }}</span>
+              <button class="btn btn-sm btn-primary"
+                      data-bs-toggle="modal" data-bs-target="#addGroupModal"
+                      data-section-id="{{ sec.id }}"
+                      data-section-name="Section {{ sec.name }}"
+                      data-year="{{ sec.year }}">
+                <i class="bi bi-person-plus-fill me-1"></i>Add Group
+              </button>
+              <form method="POST" action="{{ url_for('coordinator_delete_section', section_id=sec.id) }}"
+                    style="margin:0"
+                    onsubmit="return confirm('Delete Section {{ sec.name }}? Groups inside will be unassigned.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger" title="Delete section"><i class="bi bi-trash-fill"></i></button>
+              </form>
+            </div>
+          </div>
+          {{ render_section_table(sec_groups) }}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  </div>{# /accordion #}
+
+  {# ── Groups with no section ── #}
+  {% set unassigned = groups | rejectattr('section_id') | list %}
+  {% if unassigned %}
+  <div class="mb-5 mt-3">
+    <div class="d-flex align-items-center mb-3">
+      <h5 class="fw-bold mb-0 text-muted"><i class="bi bi-question-circle-fill me-2"></i>Unassigned Groups</h5>
+      <span class="badge bg-secondary ms-2">{{ unassigned | length }}</span>
+      <hr class="flex-grow-1 ms-3 mb-0 opacity-25">
+    </div>
+    <div class="card border-0 shadow-sm rounded-3">
+      {{ render_section_table(unassigned) }}
+    </div>
+  </div>
+  {% endif %}
+
   {% endif %}<!-- end groups tab -->
 
   <!-- ==================== SUBMISSIONS TAB ==================== -->
@@ -234,7 +339,7 @@
     <button class="btn btn-sm btn-outline-danger sub-filter" data-status="Rejected">❌ Rejected</button>
   </div>
 
-  <div class="card border-0 shadow-sm rounded-4">
+  <div class="card border-0 shadow-sm rounded-3">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0" id="submissionsTable">
         <thead class="table-dark">
@@ -275,26 +380,7 @@
               {% endif %}
             </td>
             <td class="text-center">
-              {% if r.status == 'Pending' %}
-              <div class="d-flex gap-1 justify-content-center">
-                <button class="btn btn-sm btn-success decision-btn"
-                  data-action="approve"
-                  data-url="{{ url_for('coordinator_approve', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-check-lg me-1"></i>Approve
-                </button>
-                <button class="btn btn-sm btn-danger decision-btn"
-                  data-action="reject"
-                  data-url="{{ url_for('coordinator_reject', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-x-lg me-1"></i>Reject
-                </button>
-              </div>
-              {% else %}
-                <span class="text-muted small">—</span>
-              {% endif %}
+              <span class="text-muted small">—</span>
             </td>
           </tr>
           {% else %}
@@ -311,16 +397,56 @@
 
 </div><!-- /container-fluid -->
 
+<!-- ==================== ADD SECTION MODAL ==================== -->
+<div class="modal fade" id="addSectionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-3">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-folder-plus me-2"></i>Create Section</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" action="{{ url_for('coordinator_add_section') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Year <span class="text-danger">*</span></label>
+              <input type="number" class="form-control" name="year" id="addSectionYear"
+                     placeholder="e.g. 2026" min="2000" max="2100" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Section Name <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" name="name"
+                     placeholder="e.g. 3-A" required />
+              <div class="form-text">e.g. 3-A, 3-B, 3-C</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-folder-plus me-1"></i>Create Section</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== ADD GROUP MODAL ==================== -->
 <div class="modal fade" id="addGroupModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-primary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-person-plus-fill me-2"></i>Create Student Group Account</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" action="{{ url_for('coordinator_add_group') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="section_id" id="addGroupSectionId" value="">
+        <input type="hidden" name="year" id="addGroupYear" value="">
         <div class="modal-body p-4">
+          <div id="addGroupSectionLabel" class="alert alert-primary py-2 px-3 small mb-3" style="display:none">
+            <i class="bi bi-collection-fill me-1"></i>Adding to <strong id="addGroupSectionName"></strong>
+          </div>
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label fw-semibold">Login Username <span class="text-danger">*</span></label>
@@ -350,7 +476,12 @@
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Adviser <span class="text-muted">(optional)</span></label>
-              <input type="text" class="form-control" name="adviser" placeholder="Can be filled in later" />
+              <select class="form-select" name="adviser">
+                <option value="">— Select Adviser —</option>
+                {% for p in panelists %}
+                <option value="{{ p.full_name or p.username }}">{{ p.full_name or p.username }}</option>
+                {% endfor %}
+              </select>
             </div>
             <div class="col-12">
               <label class="form-label fw-semibold">Group Members</label>
@@ -371,12 +502,13 @@
 <!-- ==================== EDIT GROUP MODAL ==================== -->
 <div class="modal fade" id="editGroupModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-secondary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-secondary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-pencil-fill me-2"></i>Edit Group Account</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="editGroupForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <div class="row g-3">
             <div class="col-md-6">
@@ -402,7 +534,21 @@
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Adviser</label>
-              <input type="text" class="form-control" name="adviser" id="editAdviser" placeholder="Can be filled in later" />
+              <select class="form-select" name="adviser" id="editAdviser">
+                <option value="">— Select Adviser —</option>
+                {% for p in panelists %}
+                <option value="{{ p.full_name or p.username }}">{{ p.full_name or p.username }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Section</label>
+              <select class="form-select" name="section_id" id="editSection">
+                <option value="">— Unassigned —</option>
+                {% for s in sections %}
+                <option value="{{ s.id }}">{{ s.year }} – {{ s.name }}</option>
+                {% endfor %}
+              </select>
             </div>
             <div class="col-12">
               <label class="form-label fw-semibold">Group Members</label>
@@ -422,12 +568,13 @@
 <!-- ==================== RESET GROUP PW MODAL ==================== -->
 <div class="modal fade" id="resetGroupPwModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-secondary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-secondary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-key-fill me-2"></i>Reset Group Password</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="resetGroupPwForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <p class="text-muted small mb-3">Resetting password for group: <strong id="resetGroupUsername"></strong></p>
           <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
@@ -450,12 +597,13 @@
 <!-- Assign Panel Modal -->
 <div class="modal fade" id="assignPanelModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-success text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-success text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-person-workspace me-2"></i>Assign Panel — <span id="assignPanelGroupName"></span></h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="assignPanelForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           {% if panelists %}
           <div class="mb-4">
@@ -506,7 +654,6 @@
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script>
 $(document).ready(function () {
-  $('#groupsTable').DataTable({ pageLength: 15, order: [], language: { emptyTable: 'No student groups yet. Create one!' }, columnDefs: [{ orderable: false, targets: -1 }] });
   $('#submissionsTable').DataTable({ pageLength: 15, order: [], columnDefs: [{ orderable: false, targets: [6] }] });
 });
 
@@ -520,6 +667,11 @@ document.getElementById('editGroupModal').addEventListener('show.bs.modal', func
   document.getElementById('editGroupName').value = btn.dataset.group;
   document.getElementById('editLeader').value    = btn.dataset.leader;
   document.getElementById('editAdviser').value   = btn.dataset.adviser;
+
+  // Set section select
+  const secSel = document.getElementById('editSection');
+  const secVal = btn.dataset.section || '';
+  for (let opt of secSel.options) { opt.selected = (opt.value == secVal); }
 
   // Parse JSON members back to comma string
   try {
@@ -585,6 +737,31 @@ function updateMemberCheckboxes() {
 const chairSel = document.getElementById('chairmanSelect');
 if (chairSel) chairSel.addEventListener('change', updateMemberCheckboxes);
 
+// Add Group modal — pre-fill section_id + year from trigger button
+document.getElementById('addGroupModal').addEventListener('show.bs.modal', function (e) {
+  const btn       = e.relatedTarget;
+  const sectionId = btn ? (btn.dataset.sectionId || '') : '';
+  const secName   = btn ? (btn.dataset.sectionName || '') : '';
+  const year      = btn ? (btn.dataset.year || '') : '';
+  document.getElementById('addGroupSectionId').value = sectionId;
+  document.getElementById('addGroupYear').value      = year;
+  const label = document.getElementById('addGroupSectionLabel');
+  const nameEl = document.getElementById('addGroupSectionName');
+  if (sectionId) {
+    nameEl.textContent = secName || ('Section ' + sectionId);
+    label.style.display = '';
+  } else {
+    label.style.display = 'none';
+  }
+});
+
+// Add Section modal — optionally pre-fill year from trigger button
+document.getElementById('addSectionModal').addEventListener('show.bs.modal', function (e) {
+  const btn  = e.relatedTarget;
+  const year = btn && btn.dataset.year ? btn.dataset.year : new Date().getFullYear();
+  document.getElementById('addSectionYear').value = year;
+});
+
 // Submissions status filter
 document.querySelectorAll('.sub-filter').forEach(btn => {
   btn.addEventListener('click', function () {
@@ -619,17 +796,37 @@ if (decisionModal) {
       : '<i class="bi bi-x-circle me-1"></i>Confirm Reject';
   });
 }
+
+// Deadline countdown
+(function () {
+  const el = document.getElementById('deadlineCountdown');
+  if (!el) return;
+  const dateStr = el.dataset.deadline;
+  if (!dateStr) return;
+  const target = new Date(dateStr + 'T23:59:59');
+  function tick() {
+    const diff = target - new Date();
+    if (diff <= 0) { el.textContent = 'Deadline has passed.'; return; }
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    el.textContent = d + 'd ' + h + 'h ' + m + 'm remaining';
+    setTimeout(tick, 60000);
+  }
+  tick();
+})();
 </script>
 
 <!-- Decision Modal -->
 <div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4 overflow-hidden">
+    <div class="modal-content border-0 rounded-3 overflow-hidden">
       <div class="modal-header bg-success text-white" id="decisionModalHeader">
         <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="decisionForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <p class="text-muted small mb-1">Proposal:</p>
           <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>

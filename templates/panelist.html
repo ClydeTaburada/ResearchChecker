@@ -23,7 +23,7 @@
       <span class="badge bg-light text-primary ms-1 small">Panelist</span>
     </a>
     <div class="d-flex align-items-center gap-2 ms-auto">
-      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
         <i class="bi bi-person-workspace text-primary me-1"></i>
         {{ user.username }} &ndash; {{ (user.department_name or '').split(' – ')[0] }}
       </span>
@@ -32,6 +32,9 @@
       </a>
       <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
         <i class="bi bi-clock-history me-1"></i>History
+      </a>
+      <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-person-circle me-1"></i>Profile
       </a>
       <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
         <i class="bi bi-box-arrow-right me-1"></i>Logout
@@ -62,14 +65,14 @@
     </div>
     <div class="d-flex gap-2 flex-wrap">
       {% set pending_count = research | selectattr('status', 'equalto', 'Pending') | list | length %}
-      <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
+      <span class="badge bg-warning text-dark px-3 py-2 rounded-3">
         <i class="bi bi-hourglass-split me-1"></i>{{ pending_count }} pending
       </span>
-      <span class="badge bg-success px-3 py-2 rounded-pill">
+      <span class="badge bg-success px-3 py-2 rounded-3">
         <i class="bi bi-check-circle-fill me-1"></i>
         {{ research | selectattr('status', 'equalto', 'Approved') | list | length }} approved
       </span>
-      <span class="badge bg-danger px-3 py-2 rounded-pill">
+      <span class="badge bg-danger px-3 py-2 rounded-3">
         <i class="bi bi-x-circle-fill me-1"></i>
         {{ research | selectattr('status', 'equalto', 'Rejected') | list | length }} rejected
       </span>
@@ -78,15 +81,6 @@
 
   <!-- Tabs -->
   <ul class="nav nav-tabs mb-4" id="panelistTabs">
-    <li class="nav-item">
-      <a class="nav-link {% if active_tab == 'pending' %}active{% endif %}"
-         href="{{ url_for('panelist_dashboard', active_tab='pending') }}">
-        <i class="bi bi-hourglass-split me-1"></i>Pending Review
-        {% if pending_count > 0 %}
-          <span class="badge bg-warning text-dark ms-1">{{ pending_count }}</span>
-        {% endif %}
-      </a>
-    </li>
     <li class="nav-item">
       <a class="nav-link {% if active_tab == 'all' %}active{% endif %}"
          href="{{ url_for('panelist_dashboard', active_tab='all') }}">
@@ -104,83 +98,6 @@
     </li>
   </ul>
 
-  <!-- ==================== PENDING TAB ==================== -->
-  {% if active_tab == 'pending' %}
-
-  {% set pending_list = research | selectattr('status', 'equalto', 'Pending') | list %}
-  {% if pending_list %}
-  <div class="card border-0 shadow-sm rounded-4">
-    <div class="card-header bg-warning bg-opacity-10 rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
-      <i class="bi bi-hourglass-split text-warning fs-5"></i>
-      <h6 class="mb-0 fw-semibold text-warning">Proposals Awaiting Your Decision</h6>
-      <span class="badge bg-warning text-dark ms-auto">{{ pending_list | length }}</span>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0" id="pendingTable">
-        <thead class="table-dark">
-          <tr>
-            <th width="40">#</th>
-            <th>Research Title &amp; Details</th>
-            <th width="130">Program</th>
-            <th width="130">Group</th>
-            <th width="80">Year</th>
-            <th width="180" class="text-center">Decision</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in pending_list %}
-          <tr>
-            <td class="text-muted">{{ loop.index }}</td>
-            <td>
-              <span class="fw-semibold">{{ r.title }}</span>
-              {% if r.objectives %}
-              <div class="mt-1">
-                <small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:120] }}{% if r.objectives|length > 120 %}…{% endif %}</small>
-              </div>
-              {% endif %}
-              {% if r.scope %}
-              <div class="mt-1">
-                <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ r.scope[:80] }}{% if r.scope|length > 80 %}…{% endif %}</small>
-              </div>
-              {% endif %}
-            </td>
-            <td><span class="badge bg-info text-dark text-wrap small">{{ r.program_name or '—' }}</span></td>
-            <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
-            <td><span class="badge bg-secondary">{{ r.year }}</span></td>
-            <td class="text-center">
-              <div class="d-flex gap-1 justify-content-center">
-                <button class="btn btn-sm btn-success fw-semibold decision-btn"
-                  data-action="approve"
-                  data-url="{{ url_for('panelist_approve', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-check-lg me-1"></i>Approve
-                </button>
-                <button class="btn btn-sm btn-danger fw-semibold decision-btn"
-                  data-action="reject"
-                  data-url="{{ url_for('panelist_reject', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-x-lg me-1"></i>Reject
-                </button>
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% else %}
-  <div class="text-center py-5">
-    <i class="bi bi-check-circle fs-1 text-success d-block mb-3"></i>
-    <h5 class="text-muted">No pending proposals</h5>
-    <p class="text-muted small">All proposals have been reviewed. Come back when new ones are submitted.</p>
-  </div>
-  {% endif %}
-
-  {% endif %}<!-- end pending tab -->
-
   <!-- ==================== ALL SUBMISSIONS TAB ==================== -->
   {% if active_tab == 'all' %}
 
@@ -193,7 +110,7 @@
     <button class="btn btn-sm btn-outline-danger sub-filter" data-status="Rejected">❌ Rejected</button>
   </div>
 
-  <div class="card border-0 shadow-sm rounded-4">
+  <div class="card border-0 shadow-sm rounded-3">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0" id="allTable">
         <thead class="table-dark">
@@ -268,8 +185,8 @@
 
   <!-- ==================== MY ASSIGNED GROUPS TAB ==================== -->
   {% if active_tab == 'groups' %}
-  <div class="card border-0 shadow-sm rounded-4">
-    <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4 d-flex align-items-center gap-2">
+  <div class="card border-0 shadow-sm rounded-3">
+    <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
       <i class="bi bi-people-fill fs-5"></i>
       <h6 class="mb-0 fw-semibold">Groups Assigned to You</h6>
       {% if assigned_groups %}
@@ -286,6 +203,7 @@
             <th>Team Leader</th>
             <th>Program</th>
             <th class="text-center">Your Role</th>
+            <th class="text-center">Pending</th>
             <th class="text-center">Proposals</th>
           </tr>
         </thead>
@@ -293,7 +211,18 @@
           {% for g in assigned_groups %}
           <tr>
             <td class="text-muted">{{ loop.index }}</td>
-            <td class="fw-semibold">{{ g.group_name or g.username }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                {% if g.avatar %}
+                <img src="{{ url_for('static', filename='uploads/avatars/' ~ g.avatar) }}" class="rounded-circle" style="width:32px;height:32px;object-fit:cover;" alt="">
+                {% else %}
+                {% set g_init = (g.group_name or g.username or '?')[0] | upper %}
+                <img src="{{ url_for('static', filename='cict_logo.png') }}" class="rounded-circle border" style="width:32px;height:32px;object-fit:cover;" alt="CICT"
+                     onerror="this.outerHTML='<div class=\'rounded-circle bg-success bg-opacity-15 text-success fw-bold d-flex align-items-center justify-content-center flex-shrink-0\' style=\'width:32px;height:32px;font-size:.8rem;\'>{{ g_init }}</div>'">
+                {% endif %}
+                <span class="fw-semibold">{{ g.group_name or g.username }}</span>
+              </div>
+            </td>
             <td>{{ g.team_leader or '—' }}</td>
             <td>
               {% if g.program_name %}
@@ -305,6 +234,13 @@
                 <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chairman</span>
               {% else %}
                 <span class="badge bg-secondary"><i class="bi bi-person-fill me-1"></i>Member</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              {% if g.pending_count > 0 %}
+                <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>{{ g.pending_count }}</span>
+              {% else %}
+                <span class="text-muted small">—</span>
               {% endif %}
             </td>
             <td class="text-center">
@@ -342,12 +278,6 @@
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script>
 $(document).ready(function () {
-  $('#pendingTable').DataTable({
-    pageLength: 15,
-    order: [],
-    columnDefs: [{ orderable: false, targets: -1 }],
-    language: { emptyTable: 'No pending proposals.' }
-  });
   $('#allTable').DataTable({
     pageLength: 15,
     order: [],
@@ -404,12 +334,13 @@ if (decisionModal) {
 <!-- Decision Modal -->
 <div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4 overflow-hidden">
+    <div class="modal-content border-0 rounded-3 overflow-hidden">
       <div class="modal-header bg-success text-white" id="decisionModalHeader">
         <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="decisionForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <p class="text-muted small mb-1">Proposal:</p>
           <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
@@ -429,6 +360,7 @@ if (decisionModal) {
     </div>
   </div>
 </div>
+
 
 </body>
 </html>

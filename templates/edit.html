@@ -48,14 +48,15 @@
         {% endif %}
       {% endwith %}
 
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
           <h5 class="mb-0 fw-semibold">
             <i class="bi bi-pencil-square me-2"></i>Edit Research Entry #{{ entry.id }}
           </h5>
         </div>
         <div class="card-body p-4">
           <form method="POST" action="{{ url_for('edit', entry_id=entry.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
               <label class="form-label fw-semibold">Research Title <span class="text-danger">*</span></label>
               <input type="text" class="form-control" name="title"

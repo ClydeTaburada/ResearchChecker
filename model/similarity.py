@@ -4,7 +4,6 @@ NLP Similarity Module
 Uses Sentence-BERT (all-MiniLM-L6-v2) and cosine similarity to compare research entries.
 """
 
-from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 import hashlib
@@ -62,6 +61,7 @@ AGENDA_KEYWORDS: dict[str, list[str]] = {
 def get_model():
     global _model
     if _model is None:
+        from sentence_transformers import SentenceTransformer  # lazy import
         _model = SentenceTransformer("all-MiniLM-L6-v2")
     return _model
 
@@ -121,6 +121,39 @@ def compute_weighted_similarity(
             + SCOPE_W * float(cosine_similarity([q_s], [e_s])[0][0])
         )
     return scores
+
+
+def _compute_field_scores(
+    q_title: str,
+    q_obj: str,
+    q_scope: str,
+    entries: list[dict],
+) -> list[dict]:
+    """
+    Like compute_weighted_similarity but returns per-field breakdown.
+    Each item: {score, title_sim, obj_sim, scope_sim} (all 0.0–1.0).
+    """
+    TITLE_W, OBJ_W, SCOPE_W = 0.50, 0.30, 0.20
+    if not entries:
+        return []
+    q_t = _get_cached_embedding(q_title or "")
+    q_o = _get_cached_embedding(q_obj or q_title or "")
+    q_s = _get_cached_embedding(q_scope or q_title or "")
+    results = []
+    for e in entries:
+        e_t = _get_cached_embedding(e.get("title") or "")
+        e_o = _get_cached_embedding(e.get("objectives") or e.get("title") or "")
+        e_s = _get_cached_embedding(e.get("scope") or e.get("title") or "")
+        t_sim = float(cosine_similarity([q_t], [e_t])[0][0])
+        o_sim = float(cosine_similarity([q_o], [e_o])[0][0])
+        s_sim = float(cosine_similarity([q_s], [e_s])[0][0])
+        results.append({
+            "score":     TITLE_W * t_sim + OBJ_W * o_sim + SCOPE_W * s_sim,
+            "title_sim": t_sim,
+            "obj_sim":   o_sim,
+            "scope_sim": s_sim,
+        })
+    return results
 
 
 def _detect_dept_abbr(dept_name: str) -> str:
@@ -650,22 +683,31 @@ def analyze(
     """
     query_text = build_text(proposed_title, proposed_objectives, proposed_scope)
 
-    # Field-weighted similarity (title 50%, objectives 30%, scope 20%)
-    scores = compute_weighted_similarity(
+    # Field-weighted similarity with per-field breakdown (title 50%, obj 30%, scope 20%)
+    detailed = _compute_field_scores(
         proposed_title, proposed_objectives, proposed_scope, entries
     )
-    if not scores:
+    if detailed:
+        scores = [d["score"] for d in detailed]
+    else:
         corpus_texts = [build_text(e["title"], e["objectives"], e["scope"]) for e in entries]
         scores = compute_similarity(query_text, corpus_texts)
+        detailed = [{"score": s, "title_sim": None, "obj_sim": None, "scope_sim": None}
+                    for s in scores]
 
     results = []
-    for entry, score in zip(entries, scores):
+    for entry, detail in zip(entries, detailed):
+        score = detail["score"]
         # Reduce weight for rejected titles — they still contribute, but less
         if entry.get("status") == "Rejected":
             score *= 0.70
         # Apply recency decay for older studies
         score = _apply_recency_decay(score, entry.get("year") or _CURRENT_YEAR)
         verdict = classify_verdict(score)
+
+        def _pct(v):
+            return round(v * 100, 1) if v is not None else None
+
         results.append({
             "id": entry["id"],
             "title": entry["title"],
@@ -675,6 +717,9 @@ def analyze(
             "status": entry["status"],
             "department_name": entry.get("department_name") or entry.get("department", ""),
             "program_name": entry.get("program_name") or "",
+            "title_sim": _pct(detail.get("title_sim")),
+            "obj_sim":   _pct(detail.get("obj_sim")),
+            "scope_sim": _pct(detail.get("scope_sim")),
             **verdict,
         })
 

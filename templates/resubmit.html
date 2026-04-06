@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Revise Proposal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i><span>ResearchCheck</span>
+    </a>
+    <div class="ms-auto">
+      <a href="{{ url_for('student_group_dashboard') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+      </a>
+    </div>
+  </div>
+</nav>
+
+<div class="container py-5" style="max-width:720px;">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}{% for cat, msg in messages %}
+      <div class="alert alert-{{ cat }} alert-dismissible fade show rounded-3">{{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    {% endfor %}{% endif %}
+  {% endwith %}
+
+  <h3 class="fw-bold mb-1"><i class="bi bi-pencil-square text-primary me-2"></i>Revise &amp; Re-submit</h3>
+  <p class="text-muted mb-4 small">Update your proposal based on panelist feedback, then save. Your group will need to re-submit all 3 drafts for review.</p>
+
+  <!-- Feedback from panelist -->
+  {% if entry.comments %}
+  <div class="alert alert-danger rounded-3 mb-4">
+    <h6 class="fw-semibold mb-1"><i class="bi bi-chat-left-text me-1"></i>Panelist Feedback</h6>
+    <p class="mb-0">{{ entry.comments }}</p>
+  </div>
+  {% endif %}
+
+  <!-- Warning banner -->
+  <div class="alert alert-warning rounded-3 mb-4 d-flex align-items-start gap-2">
+    <i class="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0"></i>
+    <span>Saving changes will reset this proposal to <strong>Draft</strong> status. Your group leader will need to re-submit all 3 titles for panel review once revisions are complete.</span>
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-4">
+      <form method="POST" action="{{ url_for('resubmit_proposal_route', research_id=entry.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() if csrf_token is defined else '' }}" />
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Research Title</label>
+          <input type="text" class="form-control rounded-3" name="title"
+                 value="{{ entry.title }}" required maxlength="200"
+                 placeholder="Enter research title…" />
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Objectives</label>
+          <textarea class="form-control rounded-3" name="objectives" rows="4"
+                    placeholder="State the objectives of your research…">{{ entry.objectives or '' }}</textarea>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Scope &amp; Limitations</label>
+          <textarea class="form-control rounded-3" name="scope" rows="4"
+                    placeholder="Describe the scope and limitations…">{{ entry.scope or '' }}</textarea>
+        </div>
+
+        <div class="d-flex gap-2 justify-content-end">
+          <a href="{{ url_for('student_group_dashboard') }}" class="btn btn-outline-secondary rounded-3">Cancel</a>
+          <button type="submit" class="btn btn-warning rounded-3 fw-semibold">
+            <i class="bi bi-save me-1"></i>Save Revision
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>
+
+<footer class="footer-bar text-center py-3">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

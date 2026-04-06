@@ -10,6 +10,24 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <style>
+    /* ── student panel hero ── */
+    .sh-hero { background:#fff; color:#212529; border-radius:.9rem; padding:1.25rem 1.75rem; position:relative; border-left:5px solid #0d6efd; }
+    .sh-hero::before { display:none; }
+    .sh-hero > * { position:relative; }
+    .sh-pill { background:#f0f4ff; border:1px solid #d0dcff; border-radius:.65rem; padding:.4rem .9rem; min-width:66px; text-align:center; }
+    .sh-pill .sn { font-size:1.1rem; font-weight:700; line-height:1.1; color:#0d6efd; }
+    .sh-pill .sl { font-size:.6rem; color:#6c757d; text-transform:uppercase; letter-spacing:.04em; }
+    /* proposal rows */
+    .prop-row { border-radius:.6rem; padding:.75rem 1rem; }
+    .prop-row.pr-approved { background:rgba(25,135,84,.07);  border:1px solid rgba(25,135,84,.2); }
+    .prop-row.pr-rejected { background:rgba(220,53,69,.07);  border:1px solid rgba(220,53,69,.2); }
+    .prop-row.pr-pending  { background:rgba(255,193,7,.07);  border:1px solid rgba(255,193,7,.3); }
+    .prop-row.pr-draft    { background:rgba(108,117,125,.07);border:1px solid rgba(108,117,125,.2); }
+    /* slot dots + progress fill */
+    .slot-dot { width:20px; height:7px; border-radius:10px; }
+    .idx-progress-fill { width:var(--idx-fill-w,0%); height:100%; transition:width .4s; }
+  </style>
 </head>
 <body>
 
@@ -32,7 +50,7 @@
             </span>
           </li>
           <li class="nav-item">
-            <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+            <span class="badge bg-light text-dark px-3 py-2 rounded-3">
               {% if user.role == 'admin' %}
                 <i class="bi bi-shield-fill-check text-danger me-1"></i>Admin
               {% elif user.role == 'dept_admin' %}
@@ -78,6 +96,11 @@
             </a>
           </li>
           <li class="nav-item">
+            <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+              <i class="bi bi-person-circle me-1"></i>Profile
+            </a>
+          </li>
+          <li class="nav-item">
             <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
               <i class="bi bi-box-arrow-right me-1"></i>Logout
             </a>
@@ -104,90 +127,189 @@
 
 <!-- Student Group Panel -->
 {% if user and user.role == 'student' %}
-<div class="container pb-2 pt-3">
+{% set approved_ct = group_submissions | selectattr('status','eq','Approved') | list | length %}
+{% set pending_ct  = group_submissions | selectattr('status','eq','Pending')  | list | length %}
+<div class="container pb-3 pt-4">
+
+  <!-- ── Compact hero bar ── -->
+  <div class="sh-hero shadow-sm mb-4">
+    <div class="d-flex align-items-center flex-wrap gap-3">
+      <div class="d-flex align-items-center gap-3 flex-grow-1">
+        <div class="rounded-3 overflow-hidden border border-primary border-opacity-25 bg-light flex-shrink-0 d-flex align-items-center justify-content-center"
+             style="width:50px;height:50px">
+          <img src="{{ url_for('static', filename='cict_logo.png') }}"
+               alt="CICT" style="width:100%;height:100%;object-fit:cover"
+               onerror="this.style.display='none';this.parentElement.innerHTML='<i class=&quot;bi bi-building-fill text-primary fs-4&quot;></i>'">
+        </div>
+        <div>
+          <div class="fw-bold" style="font-size:1rem">{{ user.group_name or user.username }}</div>
+          <div class="text-muted" style="font-size:.75rem">
+            {{ user.program_name or '' }}
+            {% if user.adviser %}&nbsp;&middot;&nbsp;<i class="bi bi-person-badge me-1"></i>{{ user.adviser }}{% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="d-flex gap-2 flex-wrap">
+        <div class="sh-pill"><div class="sn">{{ sub_count }}</div><div class="sl">Submitted</div></div>
+        <div class="sh-pill"><div class="sn">{{ 3 - sub_count }}</div><div class="sl">Slots Left</div></div>
+        <div class="sh-pill"><div class="sn">{{ pending_ct }}</div><div class="sl"><span style="color:#856404;font-size:.45rem;vertical-align:middle">&#9679;</span> Pending</div></div>
+        <div class="sh-pill"><div class="sn">{{ approved_ct }}</div><div class="sl"><span style="color:#198754;font-size:.45rem;vertical-align:middle">&#9679;</span> Approved</div></div>
+      </div>
+      <a href="{{ url_for('student_group_dashboard') }}" class="btn btn-light btn-sm fw-semibold flex-shrink-0">
+        <i class="bi bi-pencil-square me-1"></i>Manage
+      </a>
+    </div>
+  </div>
+
+  <!-- ── Main cards ── -->
   <div class="row g-3">
 
-    <!-- Group Info Card -->
-    <div class="col-md-6">
-      <div class="card border-0 shadow-sm rounded-4 h-100">
-        <div class="card-header bg-success text-white rounded-top-4 py-3 px-4 d-flex align-items-center justify-content-between">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-people-fill me-2"></i>My Group</h6>
-          <a href="{{ url_for('student_group_dashboard') }}" class="btn btn-light btn-sm fw-semibold text-success">
-            <i class="bi bi-pencil-square me-1"></i>Manage
-          </a>
+    <!-- Group Info -->
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm rounded-3 overflow-hidden h-100">
+        <div class="card-header border-0 py-3 px-4" style="background:#f0f4ff">
+          <h6 class="mb-0 fw-bold text-primary"><i class="bi bi-people-fill me-2"></i>My Group</h6>
         </div>
-        <div class="card-body px-4 py-3">
-          <div class="mb-2">
-            <span class="text-muted small">Group Name</span>
-            <div class="fw-semibold">{{ user.group_name or '—' }}</div>
+        <div class="card-body p-0">
+          <!-- Group name -->
+          <div class="d-flex align-items-center gap-3 px-4 py-3 border-bottom">
+            <div class="flex-shrink-0 rounded-3 d-flex align-items-center justify-content-center bg-primary bg-opacity-10" style="width:34px;height:34px">
+              <i class="bi bi-tag-fill text-primary" style="font-size:.8rem"></i>
+            </div>
+            <div>
+              <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd">Group Name</div>
+              <div class="fw-semibold small">{{ user.group_name or '—' }}</div>
+            </div>
           </div>
-          <div class="mb-2">
-            <span class="text-muted small">Team Leader</span>
-            <div class="fw-semibold"><i class="bi bi-person-fill-check text-success me-1"></i>{{ user.team_leader or '—' }}</div>
+          <!-- Program -->
+          <div class="d-flex align-items-center gap-3 px-4 py-3 border-bottom">
+            <div class="flex-shrink-0 rounded-3 d-flex align-items-center justify-content-center bg-primary bg-opacity-10" style="width:34px;height:34px">
+              <i class="bi bi-mortarboard-fill text-primary" style="font-size:.8rem"></i>
+            </div>
+            <div>
+              <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd">Program</div>
+              <div class="fw-semibold small">{{ user.program_name or '—' }}</div>
+            </div>
           </div>
-          {% if group_members %}
-          <div class="mb-2">
-            <span class="text-muted small">Members</span>
-            <ul class="list-unstyled mb-0 mt-1">
+          <!-- Leader & Adviser -->
+          <div class="row g-0">
+            <div class="col-6 px-4 py-3 border-end border-bottom">
+              <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd" class="mb-2">Team Leader</div>
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold bg-success bg-opacity-10 text-success"
+                     style="width:32px;height:32px;font-size:.75rem">{{ (user.team_leader or '?')[0]|upper }}</div>
+                <div class="fw-semibold small text-truncate">{{ user.team_leader or '—' }}</div>
+              </div>
+            </div>
+            <div class="col-6 px-4 py-3 border-bottom">
+              <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd" class="mb-2">Adviser</div>
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold bg-info bg-opacity-10 text-info"
+                     style="width:32px;height:32px;font-size:.75rem">{{ (user.adviser or '?')[0]|upper }}</div>
+                <div class="fw-semibold small text-truncate">{{ user.adviser or '—' }}</div>
+              </div>
+            </div>
+          </div>
+          <!-- Members -->
+          <div class="px-4 py-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd">Members</div>
+              <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary" style="font-size:.6rem">{{ group_members|length }}</span>
+            </div>
+            {% if group_members %}
+            <div class="d-flex flex-column gap-2">
               {% for m in group_members %}
-              <li class="small"><i class="bi bi-person-fill text-secondary me-1"></i>{{ m }}</li>
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold"
+                     style="width:28px;height:28px;background:#0d6efd;color:#fff;font-size:.6rem">{{ (m or '?')[0]|upper }}</div>
+                <span class="small text-dark">{{ m }}</span>
+              </div>
               {% endfor %}
-            </ul>
-          </div>
-          {% endif %}
-          <div>
-            <span class="text-muted small">Adviser</span>
-            <div class="fw-semibold">{{ user.adviser or '—' }}</div>
+            </div>
+            {% else %}
+            <div class="text-muted small fst-italic">No members added yet.</div>
+            {% endif %}
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Proposals Card -->
-    <div class="col-md-6">
-      <div class="card border-0 shadow-sm rounded-4 h-100">
-        <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4 d-flex align-items-center justify-content-between">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-journal-text me-2"></i>My Proposals</h6>
-          <span class="badge {% if sub_count >= 3 %}bg-danger{% elif sub_count > 0 %}bg-warning text-dark{% else %}bg-light text-dark{% endif %}">
-            {{ sub_count }}/3 used
-          </span>
+    <!-- Proposals -->
+    <div class="col-lg-7">
+      <div class="card border-0 shadow-sm rounded-3 overflow-hidden h-100 d-flex flex-column">
+        <div class="card-header border-0 py-3 px-4" style="background:#f0f9f4">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <h6 class="mb-0 fw-bold text-success"><i class="bi bi-journal-text me-2"></i>My Proposals</h6>
+            <span class="badge bg-success bg-opacity-10 text-success fw-semibold" style="font-size:.7rem">{{ sub_count }} / 3 used</span>
+          </div>
+          {% if sub_count >= 3 %}{% set pb_cls = 'bg-danger' %}{% elif sub_count > 0 %}{% set pb_cls = 'bg-warning' %}{% else %}{% set pb_cls = 'bg-success' %}{% endif %}
+          <div class="rounded-pill overflow-hidden" style="height:5px;background:#e9ecef">
+            <div class="rounded-pill {{ pb_cls }} idx-progress-fill" data-fill="{{ (sub_count / 3 * 100)|int }}"></div>
+          </div>
         </div>
-        <div class="card-body px-4 py-3">
+        <div class="card-body px-4 py-3 flex-grow-1">
           {% if group_submissions %}
-          <ul class="list-group list-group-flush">
+          <div class="d-flex flex-column gap-2">
             {% for s in group_submissions %}
-            <li class="list-group-item px-0 py-2">
-              <div class="d-flex justify-content-between align-items-start gap-2">
-                <div style="min-width:0;">
-                  <div class="fw-semibold text-truncate" style="max-width:240px;" title="{{ s.title }}">{{ s.title }}</div>
-                  <small class="text-muted">{{ s.year }}</small>
+            {% if s.status == 'Approved' %}{% set pr='pr-approved' %}{% set pi='check-circle-fill' %}{% set pc='success' %}
+            {% elif s.status == 'Rejected' %}{% set pr='pr-rejected' %}{% set pi='x-circle-fill' %}{% set pc='danger' %}
+            {% elif s.status == 'Pending' %}{% set pr='pr-pending' %}{% set pi='hourglass-split' %}{% set pc='warning' %}
+            {% else %}{% set pr='pr-draft' %}{% set pi='pencil-fill' %}{% set pc='secondary' %}{% endif %}
+            <div class="prop-row {{ pr }}">
+              <div class="d-flex align-items-start gap-2">
+                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 mt-1 bg-{{ pc }} bg-opacity-10"
+                     style="width:34px;height:34px">
+                  <i class="bi bi-{{ pi }} text-{{ pc }}" style="font-size:.85rem"></i>
                 </div>
-                <span class="badge flex-shrink-0
-                  {% if s.status == 'Approved' %}bg-success
-                  {% elif s.status == 'Rejected' %}bg-danger
-                  {% else %}bg-warning text-dark{% endif %}">
-                  {% if s.status == 'Approved' %}✅ Approved
-                  {% elif s.status == 'Rejected' %}❌ Rejected
-                  {% else %}⏳ Pending{% endif %}
-                </span>
+                <div class="flex-grow-1 min-w-0">
+                  <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="fw-semibold small text-dark text-truncate" style="max-width:300px" title="{{ s.title }}">{{ s.title }}</div>
+                    <span class="badge flex-shrink-0 bg-{{ pc }}{% if pc == 'warning' %} text-dark{% endif %}" style="font-size:.6rem">{{ s.status }}</span>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 mt-1">
+                    <span style="font-size:.67rem;color:#6c757d"><i class="bi bi-calendar3 me-1"></i>{{ s.year }}</span>
+                    {% if s.program_name %}<span style="font-size:.67rem;color:#6c757d"><i class="bi bi-mortarboard me-1"></i>{{ s.program_name }}</span>{% endif %}
+                  </div>
+                  {% if s.comments %}
+                  <div class="mt-1 text-muted" style="font-size:.72rem"><i class="bi bi-chat-left-text me-1"></i>{{ s.comments }}</div>
+                  {% endif %}
+                </div>
               </div>
-            </li>
+            </div>
             {% endfor %}
-          </ul>
+          </div>
           {% else %}
-          <div class="text-center py-3">
-            <i class="bi bi-journal-plus text-muted" style="font-size:2rem;"></i>
-            <p class="text-muted small mt-2 mb-0">No proposals submitted yet.<br>Use the form below to check similarity before submitting.</p>
+          <div class="text-center py-4">
+            <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width:52px;height:52px">
+              <i class="bi bi-journal-plus text-muted" style="font-size:1.3rem"></i>
+            </div>
+            <p class="fw-semibold text-dark mb-1 small">No proposals yet</p>
+            <p class="text-muted mb-0" style="font-size:.78rem">Use the similarity checker below to validate your title before submitting.</p>
           </div>
           {% endif %}
+        </div>
+        <div class="card-footer bg-transparent border-top px-4 py-2">
           {% if sub_count < 3 %}
-          <div class="mt-3">
-            <small class="text-muted">You can submit <strong>{{ 3 - sub_count }}</strong> more proposal(s).</small>
+          <div class="d-flex align-items-center gap-2">
+            <div class="d-flex gap-1">
+              {% for i in range(3) %}
+              <div class="slot-dot {% if i < sub_count %}bg-success{% else %}bg-secondary bg-opacity-25{% endif %}"></div>
+              {% endfor %}
+            </div>
+            <small class="text-muted">{{ 3 - sub_count }} slot{{ 's' if (3 - sub_count) != 1 else '' }} remaining</small>
           </div>
+          {% elif draft_count > 0 %}
+          <form method="POST" action="{{ url_for('submit_for_review') }}" class="d-flex align-items-center gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <i class="bi bi-send-fill text-primary"></i>
+            <span class="text-muted small flex-grow-1">3 drafts ready to submit for review.</span>
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold"
+              onclick="return confirm('Submit all 3 proposals for panel review?')">
+              <i class="bi bi-send-fill me-1"></i>Submit All
+            </button>
+          </form>
           {% else %}
-          <div class="alert alert-warning mt-3 mb-0 py-2 px-3 small">
-            <i class="bi bi-exclamation-triangle-fill me-1"></i>You have reached the 3-proposal limit.
-          </div>
+          <small class="text-danger"><i class="bi bi-slash-circle-fill me-1"></i>Proposal limit reached (3/3).</small>
           {% endif %}
         </div>
       </div>
@@ -219,8 +341,8 @@
   <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
 
-      <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+      <div class="card shadow-sm border-0 rounded-3">
+        <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
           <h5 class="mb-0 fw-semibold">
             <i class="bi bi-file-earmark-text-fill me-2"></i>
             Thesis Proposal Form
@@ -229,8 +351,7 @@
         <div class="card-body p-4">
 
           <form method="POST" action="{{ url_for('analyze_route') }}" id="analyzeForm">
-
-            <!-- Department / Program Filter (admin only) -->
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if user and user.role == 'admin' %}
             <div class="mb-3">
               <label class="form-label fw-semibold">
@@ -287,20 +408,22 @@
             <!-- Objectives -->
             <div class="mb-3">
               <label for="objectives" class="form-label fw-semibold">
-                <i class="bi bi-list-check me-1 text-primary"></i>Research Objectives
+                <i class="bi bi-list-check me-1 text-primary"></i>Research Objectives <span class="text-danger">*</span>
               </label>
               <textarea class="form-control" id="objectives" name="objectives" rows="4"
-                        placeholder="e.g., To develop an AI-powered enrollment system that automates student registration and subject loading..."></textarea>
+                        placeholder="e.g., To develop an AI-powered enrollment system that automates student registration and subject loading..."
+                        required></textarea>
               <div class="form-text">Briefly describe what your research aims to achieve.</div>
             </div>
 
             <!-- Scope -->
             <div class="mb-4">
               <label for="scope" class="form-label fw-semibold">
-                <i class="bi bi-bounding-box me-1 text-primary"></i>Scope and Limitations
+                <i class="bi bi-bounding-box me-1 text-primary"></i>Scope and Limitations <span class="text-danger">*</span>
               </label>
               <textarea class="form-control" id="scope" name="scope" rows="3"
-                        placeholder="e.g., This study covers undergraduate students of the Computer Science department..."></textarea>
+                        placeholder="e.g., This study covers undergraduate students of the Computer Science department..."
+                        required></textarea>
               <div class="form-text">Define what your research covers and what it excludes.</div>
             </div>
 
@@ -321,21 +444,21 @@
       <!-- Info Cards -->
       <div class="row g-3 mt-3">
         <div class="col-md-4">
-          <div class="card border-0 bg-success bg-opacity-10 text-center p-3 rounded-4">
+          <div class="card border-0 bg-success bg-opacity-10 text-center p-3 rounded-3">
             <i class="bi bi-check-circle-fill text-success fs-3 mb-2"></i>
             <div class="fw-semibold text-success">✅ Acceptable</div>
             <small class="text-muted">Similarity below 70%</small>
           </div>
         </div>
         <div class="col-md-4">
-          <div class="card border-0 bg-warning bg-opacity-10 text-center p-3 rounded-4">
+          <div class="card border-0 bg-warning bg-opacity-10 text-center p-3 rounded-3">
             <i class="bi bi-exclamation-triangle-fill text-warning fs-3 mb-2"></i>
             <div class="fw-semibold text-warning">⚠️ Highly Similar</div>
             <small class="text-muted">Similarity 70%–89%</small>
           </div>
         </div>
         <div class="col-md-4">
-          <div class="card border-0 bg-danger bg-opacity-10 text-center p-3 rounded-4">
+          <div class="card border-0 bg-danger bg-opacity-10 text-center p-3 rounded-3">
             <i class="bi bi-x-circle-fill text-danger fs-3 mb-2"></i>
             <div class="fw-semibold text-danger">❌ Duplicate</div>
             <small class="text-muted">Similarity 90%–100%</small>
@@ -352,8 +475,8 @@
 <div class="container pb-4">
   <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
-      <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-header bg-secondary bg-opacity-10 rounded-top-4 py-3 px-4 d-flex justify-content-between align-items-center">
+      <div class="card shadow-sm border-0 rounded-3">
+        <div class="card-header bg-secondary bg-opacity-10 rounded-top-3 py-3 px-4 d-flex justify-content-between align-items-center">
           <h6 class="mb-0 fw-semibold text-secondary">
             <i class="bi bi-clock-history me-2"></i>Recent Checks
           </h6>
@@ -412,6 +535,11 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+  // initialise idx-progress-fill bars
+  document.querySelectorAll('.idx-progress-fill[data-fill]').forEach(function (el) {
+    el.style.setProperty('--idx-fill-w', el.dataset.fill + '%');
+  });
+
   document.getElementById('analyzeForm').addEventListener('submit', function () {
     document.getElementById('btnText').classList.add('d-none');
     document.getElementById('btnSpinner').classList.remove('d-none');

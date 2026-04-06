@@ -39,6 +39,7 @@
 
     <!-- Login Form -->
     <form method="POST" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">
         <label for="username" class="form-label fw-semibold">Username</label>
         <div class="input-group">
@@ -60,19 +61,12 @@
           <i class="bi bi-box-arrow-in-right me-2"></i>Login
         </button>
       </div>
-    </form>
-
-    <!-- Demo credentials hint -->
-    <div class="mt-4 p-3 bg-light rounded-3 border">
-      <p class="fw-semibold small mb-2 text-muted"><i class="bi bi-info-circle me-1"></i>Demo Credentials</p>
-      <div class="row g-1 small">
-        <div class="col-12"><span class="badge bg-danger me-1">Admin (CS)</span><code>admin</code> / <code>admin123</code></div>
-        <div class="col-12"><span class="badge bg-primary me-1">Panelist (CS)</span><code>panelist1</code> / <code>panelist123</code></div>
-        <div class="col-12"><span class="badge bg-success me-1">Student (CS)</span><code>student1</code> / <code>student123</code></div>
-        <div class="col-12"><span class="badge bg-warning text-dark me-1">Admin (IT)</span><code>admin_it</code> / <code>admin123</code></div>
-        <div class="col-12"><span class="badge bg-info text-dark me-1">Admin (IS)</span><code>admin_is</code> / <code>admin123</code></div>
+      <div class="text-center mt-3">
+        <a href="{{ url_for('forgot_password') }}" class="text-decoration-none small text-muted">
+          <i class="bi bi-question-circle me-1"></i>Forgot your password?
+        </a>
       </div>
-    </div>
+    </form>
 
   </div>
 </div>

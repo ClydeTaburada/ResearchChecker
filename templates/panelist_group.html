@@ -22,7 +22,7 @@
       <span class="badge bg-light text-primary ms-1 small">Panelist</span>
     </a>
     <div class="d-flex align-items-center gap-2 ms-auto">
-      <span class="badge bg-light text-dark px-3 py-2 rounded-pill small">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
         <i class="bi bi-person-workspace text-primary me-1"></i>
         {{ user.username }} &ndash; {{ (user.department_name or '').split(' – ')[0] }}
       </span>
@@ -50,8 +50,8 @@
   <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
       <li class="breadcrumb-item">
-        <a href="{{ url_for('panelist_dashboard', active_tab='groups') }}" class="text-decoration-none">
-          <i class="bi bi-people-fill me-1"></i>My Assigned Groups
+        <a href="{{ back_url or url_for('panelist_dashboard', active_tab='groups') }}" class="text-decoration-none">
+          <i class="bi bi-people-fill me-1"></i>{{ 'Student Groups' if read_only else 'My Assigned Groups' }}
         </a>
       </li>
       <li class="breadcrumb-item active">{{ group.group_name or group.username }}</li>
@@ -59,7 +59,7 @@
   </nav>
 
   <!-- Group Info Header -->
-  <div class="card border-0 shadow-sm rounded-4 mb-4">
+  <div class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body p-4">
       <div class="row align-items-center g-3">
         <div class="col-auto">
@@ -133,275 +133,406 @@
 
   <!-- ── Proposals ── -->
   {% if submissions %}
-  <div class="d-flex flex-column gap-5">
+
+  <!-- Proposal Tabs Navigation -->
+  <ul class="nav nav-pills gap-2 mb-4 flex-wrap" id="proposalTabs" role="tablist">
+    {% for s in submissions %}
+    {% if s.status == 'Approved' %}{% set t_color = 'success' %}{% set t_icon = '✅' %}
+    {% elif s.status == 'Rejected' %}{% set t_color = 'danger' %}{% set t_icon = '❌' %}
+    {% elif s.status == 'Pending' %}{% set t_color = 'warning' %}{% set t_icon = '⏳' %}
+    {% else %}{% set t_color = 'secondary' %}{% set t_icon = '📝' %}{% endif %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link {% if loop.first %}active{% endif %} px-4 py-2 rounded-3 border
+                     {% if loop.first %}bg-{{ t_color }} text-{% if t_color == 'warning' %}dark{% else %}white{% endif %}{% else %}text-{{ t_color }} border-{{ t_color }}{% endif %}"
+              id="tab-{{ s.id }}" data-bs-toggle="pill" data-bs-target="#panel-{{ s.id }}"
+              type="button" role="tab" aria-controls="panel-{{ s.id }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}"
+              data-color="{{ t_color }}">
+        <span class="me-1">{{ t_icon }}</span>
+        <span class="fw-semibold">Title #{{ loop.index }}</span>
+        <span class="d-none d-md-inline text-opacity-75"> — {{ s.title | truncate(28, True, '…') }}</span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <!-- Proposal Tab Panes -->
+  <div class="tab-content" id="proposalTabContent">
     {% for s in submissions %}
 
     {% if s.status == 'Approved' %}{% set accent_cls = 'success' %}
     {% elif s.status == 'Rejected' %}{% set accent_cls = 'danger' %}
-    {% else %}{% set accent_cls = 'warning' %}{% endif %}
+    {% elif s.status == 'Pending' %}{% set accent_cls = 'warning' %}
+    {% else %}{% set accent_cls = 'secondary' %}{% endif %}
 
-    <div class="card border-0 shadow rounded-4 overflow-hidden proposal-card-{{ accent_cls }}"
-         id="proposal-{{ s.id }}">
+    <div class="tab-pane fade {% if loop.first %}show active{% endif %}"
+         id="panel-{{ s.id }}" role="tabpanel" aria-labelledby="tab-{{ s.id }}">
 
-      <!-- Card header -->
-      <div class="card-header py-4 px-4 bg-white border-bottom">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
-          <div class="flex-grow-1">
-            <span class="badge bg-dark fw-semibold mb-2 px-3">
-              Proposed Capstone Title #{{ loop.index }}
-            </span>
-            <h4 class="fw-bold text-uppercase mb-1 lh-base">{{ s.title }}</h4>
-            <span class="text-muted small">{{ s.program_name or group.program_name or '' }}</span>
-          </div>
-          <div class="d-flex flex-column align-items-end gap-2">
-            <!-- Status badge -->
-            <span class="badge fs-6 px-3 py-2 bg-{{ accent_cls }}{% if accent_cls == 'warning' %} text-dark{% endif %}">
-              {% if s.status == 'Approved' %}✅ Approved
-              {% elif s.status == 'Rejected' %}❌ Rejected
-              {% else %}⏳ Pending{% endif %}
-            </span>
-            <!-- Approve / Reject buttons (only for pending, or allow re-review) -->
-            {% if s.status == 'Pending' %}
-            <div class="d-flex gap-1">
-              <button class="btn btn-sm btn-success fw-semibold decision-btn"
-                data-action="approve"
+      <div class="card border-0 shadow rounded-3 overflow-hidden proposal-card-{{ accent_cls }}" id="proposal-{{ s.id }}">
+
+        <!-- Card header -->
+        <div class="card-header py-4 px-4 bg-white border-bottom">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+            <div class="flex-grow-1">
+              <span class="badge bg-dark fw-semibold mb-2 px-3">
+                Proposed Capstone Title #{{ loop.index }}
+              </span>
+              <h4 class="fw-bold text-uppercase mb-1 lh-base">{{ s.title }}</h4>
+              <span class="text-muted small">{{ s.program_name or group.program_name or '' }}</span>
+            </div>
+            <div class="d-flex flex-column align-items-end gap-2">
+              <span class="badge fs-6 px-3 py-2 bg-{{ accent_cls }}{% if accent_cls == 'warning' %} text-dark{% endif %}">
+                {% if s.status == 'Approved' %}✅ Approved
+                {% elif s.status == 'Rejected' %}❌ Rejected
+                {% elif s.status == 'Pending' %}⏳ Pending
+                {% else %}📝 Draft{% endif %}
+              </span>
+              {% if not read_only %}
+              {% if s.status == 'Pending' %}
+              <div class="d-flex gap-1">
+                <button class="btn btn-sm btn-success fw-semibold decision-btn"
+                  data-action="approve"
+                  data-url="{{ url_for('panelist_approve', entry_id=s.id) }}"
+                  data-title="{{ s.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-check-lg me-1"></i>Approve
+                </button>
+                <button class="btn btn-sm btn-danger fw-semibold decision-btn"
+                  data-action="reject"
+                  data-url="{{ url_for('panelist_reject', entry_id=s.id) }}"
+                  data-title="{{ s.title | e }}"
+                  data-bs-toggle="modal" data-bs-target="#decisionModal">
+                  <i class="bi bi-x-lg me-1"></i>Reject
+                </button>
+              </div>
+              {% else %}
+              <button class="btn btn-sm btn-outline-secondary fw-semibold decision-btn"
+                data-action="re-review"
                 data-url="{{ url_for('panelist_approve', entry_id=s.id) }}"
                 data-title="{{ s.title | e }}"
                 data-bs-toggle="modal" data-bs-target="#decisionModal">
-                <i class="bi bi-check-lg me-1"></i>Approve
+                <i class="bi bi-arrow-repeat me-1"></i>Re-review
               </button>
-              <button class="btn btn-sm btn-danger fw-semibold decision-btn"
-                data-action="reject"
-                data-url="{{ url_for('panelist_reject', entry_id=s.id) }}"
-                data-title="{{ s.title | e }}"
-                data-bs-toggle="modal" data-bs-target="#decisionModal">
-                <i class="bi bi-x-lg me-1"></i>Reject
-              </button>
+              {% endif %}
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Status checkboxes -->
+          <div class="d-flex gap-4 align-items-center mt-3 p-3 bg-light rounded-3 border">
+            <span class="fw-semibold text-muted small text-uppercase">Status:</span>
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" disabled {% if s.status == 'Approved' %}checked{% endif %}>
+              <label class="form-check-label fw-semibold text-success">Approved</label>
+            </div>
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" disabled {% if s.status == 'Rejected' %}checked{% endif %}>
+              <label class="form-check-label fw-semibold text-danger">Rejected</label>
+            </div>
+          </div>
+
+          <!-- Comments -->
+          <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }}">
+            <div class="text-muted small fw-semibold mb-1">
+              <i class="bi bi-chat-quote-fill text-primary me-1"></i>Comments / Recommendations
+            </div>
+            {% if s.comments %}
+              <p class="mb-0">{{ s.comments }}</p>
+            {% else %}
+              <p class="mb-0 text-muted fst-italic small">No comments or recommendations yet.</p>
+            {% endif %}
+          </div>
+        </div><!-- /card-header -->
+
+        <!-- Proposal detail sections -->
+        <div class="card-body px-4 py-4">
+          <div class="row g-4">
+
+            <div class="col-md-6">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda</div>
+                {% if s.research_agenda %}<p class="mb-0">{{ s.research_agenda }}</p>
+                {% else %}<p class="mb-0 placeholder-text">e.g. Image Processing, Computer Vision, Game Development…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-search text-warning me-1"></i>Research Gap</div>
+                {% if s.research_gap %}<p class="mb-0 preserve-lines">{{ s.research_gap }}</p>
+                {% else %}<p class="mb-0 placeholder-text">A problem not yet answered by existing studies…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology</div>
+                {% if s.overview %}<p class="mb-0 preserve-lines">{{ s.overview }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Describe the existing technology landscape related to your study…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement</div>
+                {% if s.purpose_statement %}<p class="mb-0 preserve-lines">{{ s.purpose_statement }}</p>
+                {% else %}<p class="mb-0 placeholder-text">The purpose of this thesis study is…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-book-fill me-1"></i>Supporting Theories</div>
+                <div class="text-muted small mb-2 fst-italic">Identify at least 2 theories with proponents and brief discussion.</div>
+                {% if s.supporting_theories %}<p class="mb-0 preserve-lines">{{ s.supporting_theories }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Theory 1: … Theory 2: …</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-journal-bookmark-fill me-1"></i>Supporting Literature</div>
+                <div class="text-muted small mb-2 fst-italic">Identify at least 2 literature references and briefly discuss.</div>
+                {% if s.supporting_literature %}<p class="mb-0 preserve-lines">{{ s.supporting_literature }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Literature 1: … Literature 2: …</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies</div>
+                <div class="text-muted small mb-2 fst-italic">Minimum of 2 systems/studies — relate each to your study.</div>
+                {% if s.supporting_systems %}<p class="mb-0 preserve-lines">{{ s.supporting_systems }}</p>
+                {% else %}<p class="mb-0 placeholder-text">System 1: … System 2: …</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-link-45deg text-secondary me-1"></i>References <span class="text-muted fw-normal">(APA Format, alphabetical order)</span></div>
+                {% if s.references_text %}<p class="mb-0 preserve-lines">{{ s.references_text }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Author, A. A. (Year). Title of work. Publisher.</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-list-check text-primary me-1"></i>Objectives</div>
+                {% if s.objectives %}<p class="mb-0 preserve-lines">{{ s.objectives }}</p>
+                {% else %}<p class="mb-0 placeholder-text">{{ s.title }}</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study</div>
+                {% if s.benefits %}<p class="mb-0 preserve-lines">{{ s.benefits }}</p>
+                {% else %}<p class="mb-0 placeholder-text">This study is significant for the following stakeholders…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-4">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope</div>
+                {% if s.scope %}<p class="mb-0 preserve-lines">{{ s.scope }}</p>
+                {% else %}<p class="mb-0 placeholder-text">{{ s.title }}</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-4">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations</div>
+                {% if s.limitations %}<p class="mb-0 preserve-lines">{{ s.limitations }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Describe the study's constraints and limitations…</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-md-4">
+              <div class="proposal-section h-100">
+                <div class="section-label"><i class="bi bi-people-fill text-success me-1"></i>Target Users</div>
+                {% if s.target_users %}<p class="mb-0 preserve-lines">{{ s.target_users }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Who will benefit from this system?</p>{% endif %}
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="proposal-section">
+                <div class="section-label"><i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)</div>
+                <div class="text-muted small mb-2 fst-italic">How your research will contribute to the field.</div>
+                {% if s.sdgs %}<p class="mb-0 preserve-lines">{{ s.sdgs }}</p>
+                {% else %}<p class="mb-0 placeholder-text">e.g. SDG 9: Industry, Innovation and Infrastructure…</p>{% endif %}
+              </div>
+            </div>
+
+          </div><!-- /row -->
+        </div><!-- /card-body -->
+
+        <!-- ── AI Similarity Report ── -->
+        {% if sim_reports is defined and sim_reports[s.id] is defined %}
+        {% set rpt = sim_reports[s.id] %}
+        <div class="border-top px-4 py-3" style="background:#f8f9fa;">
+          <button class="btn btn-sm btn-outline-primary fw-semibold w-100 text-start d-flex justify-content-between align-items-center"
+                  type="button" data-bs-toggle="collapse" data-bs-target="#simReport-{{ s.id }}" aria-expanded="false">
+            <span>
+              <i class="bi bi-bar-chart-fill me-2"></i><strong>AI Similarity Report</strong>
+              <span class="badge ms-2
+                {% if rpt.overall.color == 'danger' %}bg-danger
+                {% elif rpt.overall.color == 'warning' %}bg-warning text-dark
+                {% else %}bg-success{% endif %}">
+                {{ rpt.overall.icon }}
+                {{ 'Duplicate' if rpt.overall.color == 'danger' else ('Needs Revision' if rpt.overall.color == 'warning' else 'Unique') }}
+              </span>
+              {% if rpt.results %}
+              <span class="badge bg-secondary ms-1">
+                Top: {{ '%.1f' | format(rpt.results[0].score) }}%
+              </span>
+              {% endif %}
+            </span>
+            <i class="bi bi-chevron-down small"></i>
+          </button>
+          <div class="collapse mt-3" id="simReport-{{ s.id }}">
+            <div class="alert alert-{{ rpt.overall.color }} {% if rpt.overall.color == 'warning' %}text-dark{% endif %} py-2 px-3 rounded-3 mb-3 small">
+              <strong>{{ rpt.overall.icon }} {{ rpt.overall.message }}</strong>
+            </div>
+            {% if rpt.results %}
+            <div class="table-responsive rounded-3 border">
+              <table class="table table-sm table-hover align-middle mb-0" style="font-size:.82rem;">
+                <thead class="table-dark">
+                  <tr>
+                    <th width="32">#</th>
+                    <th>Similar Title</th>
+                    <th width="56">Year</th>
+                    <th width="86">Status</th>
+                    <th width="160">Similarity</th>
+                    <th width="110">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in rpt.results[:8] %}
+                  <tr>
+                    <td class="text-muted">{{ loop.index }}</td>
+                    <td>
+                      <span class="fw-semibold">{{ item.title | truncate(80, True, '…') }}</span>
+                      {% if item.title_sim is not none %}
+                      <button class="btn btn-link btn-sm p-0 ms-1 text-muted"
+                              type="button"
+                              data-bs-toggle="collapse"
+                              data-bs-target="#pg-breakdown-{{ s.id }}-{{ loop.index }}"
+                              style="font-size:.68rem; text-decoration:none;">
+                        <i class="bi bi-bar-chart-line"></i>
+                      </button>
+                      <div class="collapse mt-1" id="pg-breakdown-{{ s.id }}-{{ loop.index }}">
+                        <div class="border rounded-2 p-2 bg-white" style="font-size:.72rem;">
+                          <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="text-muted" style="width:66px;">Title</span>
+                            <div class="progress flex-grow-1" style="height:5px;">
+                              <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
+                                   style="width:{{ item.title_sim }}%"></div>
+                            </div>
+                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.title_sim }}%</span>
+                          </div>
+                          <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="text-muted" style="width:66px;">Objectives</span>
+                            <div class="progress flex-grow-1" style="height:5px;">
+                              <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
+                                   style="width:{{ item.obj_sim }}%"></div>
+                            </div>
+                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.obj_sim }}%</span>
+                          </div>
+                          <div class="d-flex align-items-center gap-1">
+                            <span class="text-muted" style="width:66px;">Scope</span>
+                            <div class="progress flex-grow-1" style="height:5px;">
+                              <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
+                                   style="width:{{ item.scope_sim }}%"></div>
+                            </div>
+                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.scope_sim }}%</span>
+                          </div>
+                        </div>
+                      </div>
+                      {% endif %}
+                      {% if item.interpretation %}
+                      <div><small class="text-muted" style="font-size:.7rem;">{{ item.interpretation }}</small></div>
+                      {% endif %}
+                    </td>
+                    <td><span class="badge bg-secondary">{{ item.year }}</span></td>
+                    <td>
+                      {% if item.status == 'Approved' %}<span class="badge bg-success">Approved</span>
+                      {% elif item.status == 'Rejected' %}<span class="badge bg-danger">Rejected</span>
+                      {% else %}<span class="badge bg-warning text-dark">{{ item.status }}</span>{% endif %}
+                    </td>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        <div class="progress flex-grow-1" style="height:7px;">
+                          <div class="progress-bar bg-{{ item.color }}" data-sim-width="{{ item.score }}"></div>
+                        </div>
+                        <span class="fw-bold text-{{ item.color }} small">{{ '%.1f' | format(item.score) }}%</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge rounded-3
+                        {% if item.color == 'danger' %}bg-danger
+                        {% elif item.color == 'warning' %}bg-warning text-dark
+                        {% else %}bg-success{% endif %}">
+                        {{ item.icon }} {{ item.label }}
+                      </span>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
             </div>
             {% else %}
-            <button class="btn btn-sm btn-outline-secondary fw-semibold decision-btn"
-              data-action="re-review"
-              data-url="{{ url_for('panelist_approve', entry_id=s.id) }}"
-              data-title="{{ s.title | e }}"
-              data-bs-toggle="modal" data-bs-target="#decisionModal">
-              <i class="bi bi-arrow-repeat me-1"></i>Re-review
-            </button>
+            <p class="text-muted small mb-0"><i class="bi bi-inbox me-1"></i>No existing entries found for comparison.</p>
             {% endif %}
           </div>
         </div>
+        {% endif %}
 
-        <!-- Status checkboxes (paper-form style) -->
-        <div class="d-flex gap-4 align-items-center mt-3 p-3 bg-light rounded-3 border">
-          <span class="fw-semibold text-muted small text-uppercase">Status:</span>
-          <div class="form-check form-check-inline mb-0">
-            <input class="form-check-input" type="checkbox" disabled
-                   {% if s.status == 'Approved' %}checked{% endif %}>
-            <label class="form-check-label fw-semibold text-success">Approved</label>
-          </div>
-          <div class="form-check form-check-inline mb-0">
-            <input class="form-check-input" type="checkbox" disabled
-                   {% if s.status == 'Rejected' %}checked{% endif %}>
-            <label class="form-check-label fw-semibold text-danger">Rejected</label>
-          </div>
-        </div>
-
-        <!-- Comments / Recommendations -->
-        <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }}">
-          <div class="text-muted small fw-semibold mb-1">
-            <i class="bi bi-chat-quote-fill text-primary me-1"></i>Comments / Recommendations
-          </div>
-          {% if s.comments %}
-            <p class="mb-0">{{ s.comments }}</p>
-          {% else %}
-            <p class="mb-0 text-muted fst-italic small">No comments yet.</p>
-          {% endif %}
-        </div>
-      </div><!-- /card-header -->
-
-      <!-- ── Proposal detail sections ── -->
-      <div class="card-body px-4 py-4">
-        <div class="row g-4">
-
-          <!-- Research Agenda -->
-          <div class="col-md-6">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda</div>
-              {% if s.research_agenda %}
-                <p class="mb-0">{{ s.research_agenda }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Research Gap -->
-          <div class="col-md-6">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-search text-warning me-1"></i>Research Gap</div>
-              {% if s.research_gap %}
-                <p class="mb-0 preserve-lines">{{ s.research_gap }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Overview -->
-          <div class="col-12">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology</div>
-              {% if s.overview %}
-                <p class="mb-0 preserve-lines">{{ s.overview }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Purpose Statement -->
-          <div class="col-12">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement</div>
-              {% if s.purpose_statement %}
-                <p class="mb-0 preserve-lines">{{ s.purpose_statement }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Supporting Theories -->
-          <div class="col-md-6">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-book-fill me-1"></i>Supporting Theories</div>
-              <div class="text-muted small mb-2 fst-italic">At least 2 theories with proponents.</div>
-              {% if s.supporting_theories %}
-                <p class="mb-0 preserve-lines">{{ s.supporting_theories }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Supporting Literature -->
-          <div class="col-md-6">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-journal-bookmark-fill me-1"></i>Supporting Literature</div>
-              <div class="text-muted small mb-2 fst-italic">At least 2 literature references.</div>
-              {% if s.supporting_literature %}
-                <p class="mb-0 preserve-lines">{{ s.supporting_literature }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Supporting Systems -->
-          <div class="col-12">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies</div>
-              <div class="text-muted small mb-2 fst-italic">Minimum of 2 systems/studies.</div>
-              {% if s.supporting_systems %}
-                <p class="mb-0 preserve-lines">{{ s.supporting_systems }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- References -->
-          <div class="col-12">
-            <div class="proposal-section">
-              <div class="section-label">
-                <i class="bi bi-link-45deg text-secondary me-1"></i>References
-                <span class="text-muted fw-normal">(APA Format, alphabetical order)</span>
+        <!-- Message thread -->
+        <div class="card-footer bg-white border-top px-4 py-3">
+          {% if s.messages %}
+          <div class="mb-3">
+            {% for m in s.messages %}
+            <div class="d-flex gap-2 mb-2 {% if m.sender_role in ('coordinator','panelist','admin','dept_admin') %}justify-content-start{% else %}justify-content-end{% endif %}">
+              <div class="px-3 py-2 rounded-3 small shadow-sm
+                   {% if m.sender_role in ('coordinator','panelist','admin','dept_admin') %}bg-primary text-white{% else %}bg-light border{% endif %}"
+                   style="max-width:75%">
+                <div class="fw-semibold mb-1" style="font-size:.73rem;opacity:.8;">
+                  {{ m.full_name or m.username }}
+                  <span class="badge ms-1
+                    {% if m.sender_role == 'panelist' %}bg-primary
+                    {% elif m.sender_role == 'coordinator' %}bg-info text-dark
+                    {% elif m.sender_role in ('admin','dept_admin') %}bg-danger
+                    {% else %}bg-secondary{% endif %}">
+                    {{ m.sender_role }}</span>
+                  &middot; {{ m.sent_at }}
+                </div>
+                {{ m.message }}
               </div>
-              {% if s.references_text %}
-                <p class="mb-0 preserve-lines">{{ s.references_text }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
             </div>
+            {% endfor %}
           </div>
+          {% endif %}
 
-          <!-- Objectives -->
-          <div class="col-md-6">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-list-check text-primary me-1"></i>Objectives</div>
-              {% if s.objectives %}
-                <p class="mb-0 preserve-lines">{{ s.objectives }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
+          {% if not read_only %}
+          <form method="POST" action="{{ url_for('send_proposal_message', research_id=s.id) }}" class="d-flex gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.url }}">
+            <input type="text" class="form-control form-control-sm rounded-3" name="message"
+                   placeholder="Send a message to the group…" required />
+            <button class="btn btn-primary btn-sm rounded-3 px-3 flex-shrink-0">
+              <i class="bi bi-send-fill"></i>
+            </button>
+          </form>
+          {% elif s.messages %}
+          <p class="text-muted small mb-0"><i class="bi bi-eye me-1"></i>Read-only view — messages shown above.</p>
+          {% endif %}
+        </div><!-- /card-footer -->
 
-          <!-- Benefits -->
-          <div class="col-md-6">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study</div>
-              {% if s.benefits %}
-                <p class="mb-0 preserve-lines">{{ s.benefits }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Scope -->
-          <div class="col-md-4">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope</div>
-              {% if s.scope %}
-                <p class="mb-0 preserve-lines">{{ s.scope }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Limitations -->
-          <div class="col-md-4">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations</div>
-              {% if s.limitations %}
-                <p class="mb-0 preserve-lines">{{ s.limitations }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- Target Users -->
-          <div class="col-md-4">
-            <div class="proposal-section h-100">
-              <div class="section-label"><i class="bi bi-people-fill text-success me-1"></i>Target Users</div>
-              {% if s.target_users %}
-                <p class="mb-0 preserve-lines">{{ s.target_users }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-          <!-- UN SDGs -->
-          <div class="col-12">
-            <div class="proposal-section">
-              <div class="section-label"><i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)</div>
-              <div class="text-muted small mb-2 fst-italic">How this research contributes to the field.</div>
-              {% if s.sdgs %}
-                <p class="mb-0 preserve-lines">{{ s.sdgs }}</p>
-              {% else %}
-                <p class="mb-0 placeholder-text">Not yet filled in.</p>
-              {% endif %}
-            </div>
-          </div>
-
-        </div><!-- /row -->
-      </div><!-- /card-body -->
-    </div><!-- /card -->
+      </div><!-- /card -->
+    </div><!-- /tab-pane -->
     {% endfor %}
-  </div>
+  </div><!-- /tab-content -->
 
   {% else %}
   <div class="text-center py-5">
@@ -437,6 +568,9 @@
 .proposal-card-success { border-left: 6px solid #198754 !important; }
 .proposal-card-danger  { border-left: 6px solid #dc3545 !important; }
 .proposal-card-warning { border-left: 6px solid #ffc107 !important; }
+.proposal-card-secondary { border-left: 6px solid #6c757d !important; }
+/* Proposal tab pills — keep border color when not active */
+#proposalTabs .nav-link:not(.active) { background: transparent; }
 </style>
 
 <footer class="footer-bar text-center py-3 mt-auto">
@@ -446,15 +580,68 @@
 <!-- ==================== DECISION MODAL ==================== -->
 <div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4 overflow-hidden">
+    <div class="modal-content border-0 rounded-3 overflow-hidden">
       <div class="modal-header bg-success text-white" id="decisionModalHeader">
         <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="decisionForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <p class="text-muted small mb-1">Proposal:</p>
           <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
+
+          <!-- Rejection reason (shown only for reject action) -->
+          <div id="rejectionReasonBlock" class="d-none mb-3">
+            <label class="form-label fw-semibold text-danger">
+              <i class="bi bi-x-circle me-1"></i>Rejection Reason <span class="text-danger">*</span>
+            </label>
+            <div class="border rounded-3 p-3 bg-light">
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_already_approved" value="already_approved">
+                <label class="form-check-label small" for="rr_already_approved">
+                  <i class="bi bi-check2-all text-success me-1"></i>Group already has an approved title
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_cannot_develop" value="cannot_develop">
+                <label class="form-check-label small" for="rr_cannot_develop">
+                  <i class="bi bi-person-x text-warning me-1"></i>Students declared they cannot develop this title
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_too_similar" value="too_similar">
+                <label class="form-check-label small" for="rr_too_similar">
+                  <i class="bi bi-files text-danger me-1"></i>Title is too similar to an existing study
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_out_of_scope" value="out_of_scope">
+                <label class="form-check-label small" for="rr_out_of_scope">
+                  <i class="bi bi-diagram-3 text-info me-1"></i>Study is out of scope for the department/program
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_needs_major_revision" value="needs_major_revision">
+                <label class="form-check-label small" for="rr_needs_major_revision">
+                  <i class="bi bi-pencil-square text-warning me-1"></i>Title/proposal needs major revision before resubmission
+                </label>
+              </div>
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_resource_limitation" value="resource_limitation">
+                <label class="form-check-label small" for="rr_resource_limitation">
+                  <i class="bi bi-cpu text-secondary me-1"></i>Resource or hardware requirements exceed available capacity
+                </label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="rejection_reason" id="rr_other" value="other" checked>
+                <label class="form-check-label small" for="rr_other">
+                  <i class="bi bi-three-dots text-muted me-1"></i>Other reason (see comments below)
+                </label>
+              </div>
+            </div>
+          </div>
+
           <div class="mb-3">
             <label class="form-label fw-semibold">
               Comments / Recommendations
@@ -477,7 +664,25 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+// Set similarity progress bar widths from data attribute
+document.querySelectorAll('.progress-bar[data-sim-width]').forEach(function (bar) {
+  bar.style.width = bar.dataset.simWidth + '%';
+});
 const decisionModal = document.getElementById('decisionModal');
+
+// Recolor proposal tab pills on switch
+document.querySelectorAll('#proposalTabs .nav-link').forEach(function (tab) {
+  tab.addEventListener('shown.bs.tab', function () {
+    document.querySelectorAll('#proposalTabs .nav-link').forEach(function (t) {
+      const c = t.dataset.color;
+      t.classList.remove('bg-success','bg-danger','bg-warning','bg-secondary','text-white','text-dark','border-0');
+      t.classList.add('text-' + c, 'border-' + c);
+    });
+    const c = tab.dataset.color;
+    tab.classList.remove('text-' + c, 'border-' + c);
+    tab.classList.add('bg-' + c, c === 'warning' ? 'text-dark' : 'text-white', 'border-0');
+  });
+});
 if (decisionModal) {
   decisionModal.addEventListener('show.bs.modal', function (e) {
     const btn = e.relatedTarget;
@@ -494,6 +699,17 @@ if (decisionModal) {
     document.getElementById('decisionProposalTitle').textContent = title;
     document.getElementById('decisionForm').action = url;
     document.getElementById('decisionComment').value = '';
+
+    // Show rejection reason block only for reject action
+    const rrBlock = document.getElementById('rejectionReasonBlock');
+    if (isApprove || isReview) {
+      rrBlock.classList.add('d-none');
+      // reset to default
+      const otherRadio = document.getElementById('rr_other');
+      if (otherRadio) otherRadio.checked = true;
+    } else {
+      rrBlock.classList.remove('d-none');
+    }
 
     const submitBtn = document.getElementById('decisionSubmitBtn');
     submitBtn.className = 'btn fw-semibold ' + (isApprove || isReview ? 'btn-success' : 'btn-danger');

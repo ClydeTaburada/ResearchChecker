@@ -33,8 +33,23 @@
           </a>
         </li>
         <li class="nav-item">
+          <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-person-circle me-1"></i>Profile
+          </a>
+        </li>
+        <li class="nav-item">
           <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm fw-semibold">
             <i class="bi bi-box-arrow-right me-1"></i>Logout
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-bar-chart me-1"></i>Analytics
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-clock-history me-1"></i>Log
           </a>
         </li>
       </ul>
@@ -63,7 +78,7 @@
       <p class="text-muted mb-0 small">Manage research entries in the repository</p>
     </div>
     <div class="d-flex gap-2">
-      <span class="badge bg-danger px-3 py-2 rounded-pill">
+      <span class="badge bg-danger px-3 py-2 rounded-3">
         <i class="bi bi-database-fill me-1"></i>{{ entries | length }} entries in {{ current_dept }}
       </span>
       <button class="btn btn-accent btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
@@ -120,8 +135,8 @@
 
     <!-- Left: Research Entries Table -->
     <div class="col-xl-8">
-      <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
           <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository – {{ current_dept }}</h6>
         </div>
 
@@ -248,13 +263,13 @@
       <!-- Stats -->
       <div class="row g-3 mb-3">
         <div class="col-6">
-          <div class="card border-0 bg-primary bg-opacity-10 rounded-4 p-3 text-center">
+          <div class="card border-0 bg-primary bg-opacity-10 rounded-3 p-3 text-center">
             <div class="fs-2 fw-bold text-primary">{{ entries | length }}</div>
             <div class="text-muted small">Total Entries</div>
           </div>
         </div>
         <div class="col-6">
-          <div class="card border-0 bg-success bg-opacity-10 rounded-4 p-3 text-center">
+          <div class="card border-0 bg-success bg-opacity-10 rounded-3 p-3 text-center">
             <div class="fs-2 fw-bold text-success">
               {{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}
             </div>
@@ -262,7 +277,7 @@
           </div>
         </div>
         <div class="col-6">
-          <div class="card border-0 bg-danger bg-opacity-10 rounded-4 p-3 text-center">
+          <div class="card border-0 bg-danger bg-opacity-10 rounded-3 p-3 text-center">
             <div class="fs-2 fw-bold text-danger">
               {{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}
             </div>
@@ -270,7 +285,7 @@
           </div>
         </div>
         <div class="col-6">
-          <div class="card border-0 bg-info bg-opacity-10 rounded-4 p-3 text-center">
+          <div class="card border-0 bg-info bg-opacity-10 rounded-3 p-3 text-center">
             <div class="fs-2 fw-bold text-info">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
             <div class="text-muted small">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
           </div>
@@ -279,7 +294,7 @@
 
       <!-- Programs list for dept_admin -->
       {% if user.role == 'dept_admin' and programs %}
-      <div class="card border-0 shadow-sm rounded-4 mb-3">
+      <div class="card border-0 shadow-sm rounded-3 mb-3">
         <div class="card-header py-3 px-4 bg-info bg-opacity-10">
           <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard-fill me-2 text-info"></i>Programs in Your Department</h6>
         </div>
@@ -297,7 +312,7 @@
       {% endif %}
 
       <!-- Legend -->
-      <div class="card border-0 shadow-sm rounded-4">
+      <div class="card border-0 shadow-sm rounded-3">
         <div class="card-header py-3 px-4">
           <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle me-2 text-primary"></i>Similarity Thresholds</h6>
         </div>
@@ -327,8 +342,8 @@
 {% if active_tab == 'departments' %}
 <div class="row g-4">
   <div class="col-lg-8">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-building me-2"></i>Departments</h6>
       </div>
       <div class="table-responsive">
@@ -353,6 +368,7 @@
                   </button>
                   <form method="POST" action="{{ url_for('delete_department_route', dept_id=dept.id) }}"
                         onsubmit="return confirm('Delete department AND all its programs? Research linked to it will have no department.')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash-fill"></i></button>
                   </form>
                 </div>
@@ -367,12 +383,13 @@
     </div>
   </div>
   <div class="col-lg-4">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-plus-circle me-2"></i>Add Department</h6>
       </div>
       <div class="card-body p-4">
         <form method="POST" action="{{ url_for('add_department_route') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label fw-semibold">Department Name <span class="text-danger">*</span></label>
             <input type="text" class="form-control" name="name"
@@ -392,8 +409,8 @@
 {% if active_tab == 'programs' %}
 <div class="row g-4">
   <div class="col-lg-8">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard me-2"></i>Programs</h6>
       </div>
       <div class="table-responsive">
@@ -421,6 +438,7 @@
                   </button>
                   <form method="POST" action="{{ url_for('delete_program_route', prog_id=prog.id) }}"
                         onsubmit="return confirm('Delete this program?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash-fill"></i></button>
                   </form>
                 </div>
@@ -435,12 +453,13 @@
     </div>
   </div>
   <div class="col-lg-4">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-primary text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold"><i class="bi bi-plus-circle me-2"></i>Add Program</h6>
       </div>
       <div class="card-body p-4">
         <form method="POST" action="{{ url_for('add_program_route') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label fw-semibold">Program Name <span class="text-danger">*</span></label>
             <input type="text" class="form-control" name="name"
@@ -469,8 +488,8 @@
 {% if active_tab == 'users' and user.role in ('admin', 'dept_admin') %}
 <div class="row g-4">
   <div class="col-lg-8">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-dark text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold">
           <i class="bi bi-people-fill me-2"></i>
           {% if user.role == 'admin' %}Department Admin &amp; Coordinator Accounts{% else %}Coordinator &amp; Panelist Accounts{% endif %}
@@ -484,6 +503,7 @@
               <th>Username</th>
               <th>Role</th>
               <th>Department</th>
+              <th>Programs</th>
               <th width="160" class="text-center">Actions</th>
             </tr>
           </thead>
@@ -505,8 +525,35 @@
                 {% endif %}
               </td>
               <td>{{ (u.department_name or '—').split(' – ')[0] }}</td>
+              <td>
+                {% if u.role == 'coordinator' %}
+                  {% set assigned = coord_programs_map.get(u.id, []) %}
+                  {% if assigned %}
+                    {% for p in all_programs %}
+                      {% if p.id in assigned %}
+                        <span class="badge bg-primary me-1 mb-1" style="font-size:.7rem">{{ p.name.split(' in ')[-1] if ' in ' in p.name else p.name }}</span>
+                      {% endif %}
+                    {% endfor %}
+                  {% else %}
+                    <span class="text-muted small fst-italic">All programs</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
               <td class="text-center">
                 <div class="d-flex gap-1 justify-content-center">
+                  {% if u.role == 'coordinator' %}
+                  <button class="btn btn-sm btn-outline-info"
+                          data-bs-toggle="modal" data-bs-target="#assignCoordProgramsModal"
+                          data-coord-id="{{ u.id }}"
+                          data-coord-username="{{ u.username }}"
+                          data-assigned='{{ coord_programs_map.get(u.id, []) | tojson }}'
+                          data-dept-id="{{ u.department_id or '' }}"
+                          title="Assign Programs">
+                    <i class="bi bi-diagram-3-fill"></i>
+                  </button>
+                  {% endif %}
                   <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
                           data-bs-target="#resetPwModal"
                           data-user-id="{{ u.id }}"
@@ -516,6 +563,7 @@
                   </button>
                   <form method="POST" action="{{ url_for('delete_user_route', user_id=u.id) }}"
                         onsubmit="return confirm('Delete user {{ u.username }}?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-sm btn-outline-danger" title="Delete">
                       <i class="bi bi-trash-fill"></i>
                     </button>
@@ -533,8 +581,8 @@
     </div>
   </div>
   <div class="col-lg-4">
-    <div class="card border-0 shadow-sm rounded-4">
-      <div class="card-header bg-info text-white rounded-top-4 py-3 px-4">
+    <div class="card border-0 shadow-sm rounded-3">
+      <div class="card-header bg-info text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold">
           <i class="bi bi-person-plus-fill me-2"></i>
           {% if user.role == 'admin' %}Create Account{% else %}Create Account{% endif %}
@@ -542,6 +590,7 @@
       </div>
       <div class="card-body p-4">
         <form method="POST" action="{{ url_for('add_user_route') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label fw-semibold">Username <span class="text-danger">*</span></label>
             <input type="text" class="form-control" name="username"
@@ -593,15 +642,52 @@
 
 </div><!-- /container-fluid -->
 
+<!-- Assign Coordinator Programs Modal -->
+<div class="modal fade" id="assignCoordProgramsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-info text-white rounded-top-3">
+        <h5 class="modal-title fw-semibold"><i class="bi bi-diagram-3-fill me-2"></i>Assign Programs</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="assignCoordProgramsForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-3">
+            Coordinator: <strong id="assignCoordTitle"></strong><br>
+            <span class="text-info small">Leaving all unchecked means the coordinator can see all programs in their department.</span>
+          </p>
+          <div class="d-flex flex-column gap-2">
+            {% for p in all_programs %}
+            <div class="form-check coord-prog-row" data-dept-id="{{ p.department_id }}">
+              <input class="form-check-input" type="checkbox" name="program_ids"
+                     value="{{ p.id }}" id="coordProg{{ p.id }}">
+              <label class="form-check-label small" for="coordProg{{ p.id }}">
+                {{ p.name }}
+              </label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-info fw-semibold text-white"><i class="bi bi-check2-circle me-1"></i>Save Programs</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- Reset Password Modal -->
 <div class="modal fade" id="resetPwModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-secondary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-secondary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-key-fill me-2"></i>Reset Password</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" id="resetPwForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <p class="text-muted small mb-3">Resetting password for: <strong id="resetPwUsername"></strong></p>
           <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
@@ -617,14 +703,15 @@
 </div>
 <div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-primary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold" id="addModalLabel">
           <i class="bi bi-plus-circle-fill me-2"></i>Add Research Entry
         </h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <form method="POST" action="{{ url_for('add') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           <div class="row g-3">
             <div class="col-12">
@@ -693,8 +780,8 @@
 <!-- ===================== DELETE MODAL ===================== -->
 <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-danger text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-danger text-white rounded-top-3">
         <h5 class="modal-title fw-semibold">
           <i class="bi bi-trash3-fill me-2"></i>Delete Entry
         </h5>
@@ -720,8 +807,8 @@
 <!-- ===================== EDIT DEPT MODAL ===================== -->
 <div class="modal fade" id="editDeptModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-primary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-pencil me-2"></i>Edit Department</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -742,8 +829,8 @@
 <!-- ===================== EDIT PROG MODAL ===================== -->
 <div class="modal fade" id="editProgModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content rounded-4 border-0 shadow">
-      <div class="modal-header bg-primary text-white rounded-top-4">
+    <div class="modal-content rounded-3 border-0 shadow">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-pencil me-2"></i>Edit Program</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -878,6 +965,32 @@
       document.getElementById('resetPwForm').action = '/users/reset-password/' + btn.getAttribute('data-user-id');
     });
   }
+
+  // Assign Programs modal
+  const assignCoordProgModal = document.getElementById('assignCoordProgramsModal');
+  if (assignCoordProgModal) {
+    assignCoordProgModal.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      const coordId   = btn.dataset.coordId;
+      const username  = btn.dataset.coordUsername;
+      const deptId    = btn.dataset.deptId;
+      let assigned    = [];
+      try { assigned = JSON.parse(btn.dataset.assigned || '[]'); } catch {}
+
+      document.getElementById('assignCoordTitle').textContent = username;
+      document.getElementById('assignCoordProgramsForm').action =
+        `/admin/coordinator/${coordId}/set-programs`;
+
+      // Show only programs belonging to this coordinator's dept
+      document.querySelectorAll('.coord-prog-row').forEach(row => {
+        const rowDept = row.dataset.deptId;
+        row.style.display = (!deptId || !rowDept || rowDept === deptId) ? '' : 'none';
+        const cb = row.querySelector('input[type=checkbox]');
+        if (cb) cb.checked = assigned.includes(parseInt(cb.value));
+      });
+    });
+  }
+
 </script>
 </body>
 </html>
