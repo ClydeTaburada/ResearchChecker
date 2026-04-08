@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 NLP Similarity Module
-Uses Sentence-BERT (all-MiniLM-L6-v2) and cosine similarity to compare research entries.
+Uses BGE (BAAI/bge-small-en-v1.5) and cosine similarity to compare research entries.
 """
 
 from sklearn.metrics.pairwise import cosine_similarity
@@ -62,12 +62,12 @@ def get_model():
     global _model
     if _model is None:
         from sentence_transformers import SentenceTransformer  # lazy import
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
+        _model = SentenceTransformer("BAAI/bge-small-en-v1.5")
     return _model
 
 
 def _get_cached_embedding(text: str) -> np.ndarray:
-    """Return a cached SBERT embedding, computing it only on first call."""
+    """Return a cached BGE embedding, computing it only on first call."""
     key = hashlib.md5((text or "").encode("utf-8")).hexdigest()
     if key not in _embedding_cache:
         _embedding_cache[key] = get_model().encode([text or ""], convert_to_numpy=True)[0]
@@ -132,16 +132,18 @@ def _compute_field_scores(
     """
     Like compute_weighted_similarity but returns per-field breakdown.
     Each item: {score, title_sim, obj_sim, scope_sim} (all 0.0–1.0).
+    Titles are filler-stripped before encoding so generic words
+    ("system", "monitoring", etc.) don't inflate cross-topic scores.
     """
     TITLE_W, OBJ_W, SCOPE_W = 0.50, 0.30, 0.20
     if not entries:
         return []
-    q_t = _get_cached_embedding(q_title or "")
+    q_t = _get_cached_embedding(_strip_title_filler(q_title or ""))
     q_o = _get_cached_embedding(q_obj or q_title or "")
     q_s = _get_cached_embedding(q_scope or q_title or "")
     results = []
     for e in entries:
-        e_t = _get_cached_embedding(e.get("title") or "")
+        e_t = _get_cached_embedding(_strip_title_filler(e.get("title") or ""))
         e_o = _get_cached_embedding(e.get("objectives") or e.get("title") or "")
         e_s = _get_cached_embedding(e.get("scope") or e.get("title") or "")
         t_sim = float(cosine_similarity([q_t], [e_t])[0][0])
@@ -168,7 +170,7 @@ def agenda_boost_score(score: float, query_text: str, dept_name: str) -> tuple[f
     """
     Apply a score boost (+1% per matched keyword, capped at +5%) when the
     query aligns with the department's Research Agenda.
-    Falls back to semantic SBERT matching (threshold >= 0.40) for short queries.
+    Falls back to semantic BGE matching (threshold >= 0.40) for short queries.
     Returns (boosted_score, matched_keywords).
     """
     if not dept_name:
@@ -186,7 +188,7 @@ def agenda_boost_score(score: float, query_text: str, dept_name: str) -> tuple[f
             for kw in keywords:
                 kw_emb = _get_cached_embedding(kw)
                 sim = float(cosine_similarity([q_emb], [kw_emb])[0][0])
-                if sim >= 0.40:
+                if sim >= 0.65:
                     matched.append(kw)
         except Exception:
             pass
@@ -202,11 +204,11 @@ def _score_interpretation(pct: float) -> str:
         return "Nearly identical — likely a duplicate study."
     if pct >= 80:
         return "Very strong overlap — major revision required."
-    if pct >= 70:
+    if pct >= 75:
         return "Significant similarity — revision recommended."
-    if pct >= 50:
+    if pct >= 55:
         return "Moderate overlap — consider further differentiation."
-    if pct >= 30:
+    if pct >= 35:
         return "Some thematic overlap — generally acceptable."
     return "Minimal overlap — proposal appears novel."
 
@@ -230,7 +232,7 @@ def classify_verdict(score: float) -> dict:
     if pct >= 90:
         return {"score": pct, "label": "Duplicate", "icon": "❌", "color": "danger",
                 "interpretation": _score_interpretation(pct)}
-    elif pct >= 70:
+    elif pct >= 75:
         return {"score": pct, "label": "Highly Similar", "icon": "⚠️", "color": "warning",
                 "interpretation": _score_interpretation(pct)}
     else:
@@ -256,7 +258,7 @@ def overall_verdict(scores: list[float]) -> dict:
             "color": "danger",
             "icon": "❌",
         }
-    elif max_score >= 70:
+    elif max_score >= 75:
         return {
             "message": "⚠️ MODERATE SIMILARITY – Needs Revision",
             "color": "warning",
@@ -296,6 +298,107 @@ def suggest_improvements(proposed_title: str, existing_titles: list[str]) -> lis
     return suggestions
 
 
+def generate_word_swaps(
+    proposed_title: str,
+    similar_titles: list[str],
+    dept_name: str = "",
+) -> list[dict]:
+    """
+    Suggest specific word/phrase swaps in the proposed title to reduce similarity.
+    Returns list of {original, replacement, reason}.
+    """
+    if not similar_titles:
+        return []
+
+    stop = {
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+        "with", "using", "based", "its", "this", "are", "is", "be", "as",
+        "by", "from", "that", "which", "system", "study", "research",
+    }
+
+    # Find words in our title that appear most frequently in similar titles
+    similar_text = " ".join(similar_titles).lower()
+    similar_words = {}
+    for w in similar_text.split():
+        w = w.strip(".,;:!?()'\"")
+        if w not in stop and len(w) > 3:
+            similar_words[w] = similar_words.get(w, 0) + 1
+
+    # Identify overlap words from proposed title that appear in similar titles
+    proposed_words = proposed_title.split()
+    overlap_phrases = []
+    for i, pw in enumerate(proposed_words):
+        pw_clean = pw.strip(".,;:!?()'\"").lower()
+        if pw_clean in stop or len(pw_clean) <= 3:
+            continue
+        if pw_clean in similar_words and similar_words[pw_clean] >= 1:
+            overlap_phrases.append((i, pw, similar_words[pw_clean]))
+
+    overlap_phrases.sort(key=lambda x: x[2], reverse=True)
+
+    # Synonym/alternative suggestions
+    swap_map = {
+        "monitoring": ["analytics", "assessment", "evaluation", "tracking intelligence"],
+        "tracking": ["analytics", "profiling", "audit trail", "logging"],
+        "detection": ["recognition", "classification", "identification", "screening"],
+        "management": ["optimization", "orchestration", "governance", "automation"],
+        "system": ["framework", "platform", "engine", "solution"],
+        "prediction": ["forecasting", "projection", "estimation", "modeling"],
+        "classification": ["categorization", "clustering", "segmentation", "profiling"],
+        "recognition": ["identification", "verification", "authentication", "detection"],
+        "enrollment": ["registration", "onboarding", "admission", "matriculation"],
+        "attendance": ["participation", "engagement", "presence", "activity"],
+        "scheduling": ["planning", "timetabling", "allocation", "coordination"],
+        "inventory": ["asset", "stockroom", "warehouse", "supply chain"],
+        "grading": ["assessment", "evaluation", "scoring", "rubric-based"],
+        "chatbot": ["virtual assistant", "conversational agent", "dialog system"],
+        "mobile": ["cross-platform", "progressive web", "cloud-based", "responsive"],
+        "web": ["cloud-based", "progressive", "distributed", "microservice-based"],
+        "automated": ["intelligent", "adaptive", "AI-driven", "self-learning"],
+        "smart": ["cognitive", "context-aware", "adaptive", "neural"],
+        "online": ["cloud-based", "distributed", "web-enabled", "real-time"],
+        "face": ["biometric", "visual", "appearance", "multi-modal"],
+        "image": ["visual", "pixel-level", "multi-spectral", "deep feature"],
+        "sentiment": ["opinion", "affect", "emotion", "stance"],
+        "recommendation": ["suggestion", "advisory", "curation", "matchmaking"],
+    }
+
+    swaps = []
+    seen_originals = set()
+    for idx, orig_word, freq in overlap_phrases[:5]:
+        orig_lower = orig_word.strip(".,;:!?()'\"").lower()
+        if orig_lower in seen_originals:
+            continue
+        seen_originals.add(orig_lower)
+
+        alternatives = swap_map.get(orig_lower, [])
+        if not alternatives:
+            # Try partial match
+            for key, vals in swap_map.items():
+                if key in orig_lower or orig_lower in key:
+                    alternatives = vals
+                    break
+
+        if alternatives:
+            # Pick an alternative not in similar titles
+            replacement = None
+            for alt in alternatives:
+                if alt.lower() not in similar_text:
+                    replacement = alt
+                    break
+            if not replacement:
+                replacement = alternatives[0]
+
+            swaps.append({
+                "original": orig_word,
+                "replacement": replacement.title(),
+                "reason": f"'{orig_word}' appears in {freq} similar title{'s' if freq > 1 else ''} — "
+                          f"swap to '{replacement.title()}' to differentiate.",
+            })
+
+    return swaps
+
+
 def generate_title_recommendations(
     proposed_title: str,
     similar_titles: list[str],
@@ -303,12 +406,13 @@ def generate_title_recommendations(
     dept_name: str = "",
     proposed_objectives: str = "",
     all_existing_titles: list[str] | None = None,
+    rejected_titles: list[str] | None = None,
 ) -> list[dict]:
     """
     Generate 5 complete ready-to-use title suggestions when similarity is
     Duplicate or Highly Similar, grounded in the department's Research Agenda.
     Returns list[dict] where each dict has {title, reason}.
-    Suggestions that already exist in the database are automatically excluded.
+    Suggestions that already exist or resemble rejected titles are excluded.
     """
     if overall_color not in ("danger", "warning"):
         return []
@@ -335,6 +439,12 @@ def generate_title_recommendations(
     # ── Infer methodology from objectives + title ────────────────────────
     # Uses multi-word / specific keywords to avoid false positives like RPA
     method_map = [
+        # More specific domain matches first (avoid false positives from generic words)
+        (["enroll", "registr", "admiss"],            "Automated Registration Pipeline",               "Enrollment Management System"),
+        (["inventory", " stock ", "warehouse"],      "RFID-Based Inventory Management System",        "Barcode-Enabled Inventory System"),
+        (["payroll", " salary ", "compensation"],    "Automated Payroll Processing System",           "Computerized Payroll System"),
+        (["chatbot", "virtual assistant"],           "Natural Language Processing (NLP) Chatbot",     "Conversational AI System"),
+        # Methodology-specific matches
         (["predict", "forecast", "estimat"],         "Long Short-Term Memory (LSTM) Prediction",      "Predictive Modeling"),
         (["classif", "categoriz"],                   "Support Vector Machine (SVM) Classification",   "Classification Algorithm"),
         (["detect", "recognit", "identif"],          "YOLO Object Detection Model",                   "Pattern Recognition"),
@@ -342,16 +452,12 @@ def generate_title_recommendations(
         (["recomm", "suggest", "personali"],         "Collaborative Filtering Algorithm",             "Rule-Based Recommendation Engine"),
         (["monitor", "real-time", "realtime"],       "Real-Time IoT Sensor Network",                  "Continuous Monitoring Framework"),
         (["robotic process", " rpa "],               "Robotic Process Automation (RPA)",              "Workflow Automation"),
-        (["schedul", "timetabl"],                    "Genetic Algorithm Scheduling",                  "Constraint-Based Scheduling"),
+        (["timetabl", "class schedul", "exam schedul"], "Genetic Algorithm Scheduling",               "Constraint-Based Scheduling"),
         (["diagno", "progno", "medical image"],      "Deep Learning Diagnostic Model",                "Expert System Diagnosis"),
         ([" rfid", "asset track", "gps track"],      "RFID-Based Asset Tracking",                     "GPS Tracking System"),
-        (["chatbot", "virtual assistant"],           "Natural Language Processing (NLP) Chatbot",     "Conversational AI System"),
         (["image classif", "visual detect", "camera"], "Convolutional Neural Network (CNN)",          "Computer Vision Analysis"),
         (["mobile app", " android", " ios "],        "Cross-Platform Mobile Application",             "Mobile-Based Information System"),
         (["web app", "online portal", " portal "],   "Progressive Web Application (PWA)",             "Web-Based Information System"),
-        (["enroll", "registr", "admiss"],            "Automated Student Information System",          "Enrollment Management System"),
-        (["inventory", " stock ", "warehouse"],      "RFID-Based Inventory Management System",        "Barcode-Enabled Inventory System"),
-        (["payroll", " salary ", "compensation"],    "Automated Payroll Processing System",           "Computerized Payroll System"),
     ]
     dept_method_defaults = {
         "CICT": "Machine Learning with Neural Networks",
@@ -385,65 +491,6 @@ def generate_title_recommendations(
         inferred_method = _novel_tech.get(dept_abbr, "Deep Learning and Predictive Analytics")
 
     # ── Infer target scope from objectives + title ───────────────────────
-    scope_map = [
-        ("student",      "for Undergraduate Students"),
-        ("teacher",      "for Public School Teachers"),
-        ("employee",     "for Government Employees"),
-        ("patient",      "for Outpatient Clinics"),
-        ("farmer",       "for Smallholder Farmers in Negros Occidental"),
-        ("hospital",     "in Hospital Settings"),
-        ("elementary",   "in Public Elementary Schools"),
-        ("barangay",     "in Barangay-Level Communities"),
-        ("sme",          "for Small and Medium Enterprises"),
-        ("business",     "for Micro-Enterprises in Negros Occidental"),
-        ("hotel",        "in Boutique Hotels"),
-        ("tourist",      "in Heritage Tourism Sites of Negros Occidental"),
-        ("crime",        "in Urban Communities of Bacolod City"),
-        ("police",       "in Municipal Police Stations"),
-        ("graduate",     "for Graduate Students"),
-        ("senior high",  "for Senior High School Students"),
-    ]
-    # ── Detect primary scope from input, then fan out to 4 different sectors ─
-    # Each of the 5 candidates must target a DIFFERENT population/industry.
-    # Candidate 0 uses the detected scope; candidates 1-4 pull from a diverse
-    # cross-sector pool that is guaranteed to differ from each other and from
-    # the detected scope.
-    _cross_sector_pool = [
-        "in Higher Education Institutions",
-        "for Government and Public Sector Organizations",
-        "in the Healthcare and Allied Medical Industry",
-        "for Business Enterprises and Corporate Settings",
-        "in Community-Based and Non-Profit Organizations",
-        "for Small and Medium Enterprises",
-        "in K-12 and Basic Education Institutions",
-        "in Local Government Units",
-        "for Information Technology and Software Practitioners",
-        "in Manufacturing and Industrial Settings",
-        "in the Retail and Service Industry",
-        "for Law Enforcement and Public Safety Agencies",
-        "in Agricultural and Rural Development Settings",
-        "for Hospitality and Tourism Establishments",
-        "in Transportation and Logistics Organizations",
-    ]
-    scope_suffix = None
-    for hint, suffix in scope_map:
-        if hint in combined_input:
-            scope_suffix = suffix
-            break
-    if not scope_suffix:
-        scope_suffix = {
-            "CICT": "in Higher Education Institutions",
-            "CBMA": "for Small and Medium Enterprises",
-            "CCJE": "in Local Government and Law Enforcement Settings",
-            "CED":  "in K-12 and Basic Education Institutions",
-            "CoE":  "in Engineering and Infrastructure Settings",
-            "CHTM": "for Hospitality and Tourism Establishments",
-            "CAS":  "in Community-Based Settings",
-        }.get(dept_abbr, "in Higher Education Institutions")
-    # Build scope_variants: slot 0 = detected/default scope, slots 1-4 = distinct sectors
-    _other_scopes = [s for s in _cross_sector_pool if s.lower() != scope_suffix.lower()]
-    scope_variants = [scope_suffix] + _other_scopes[:4]
-
     # ── Academic modifier from objectives ────────────────────────────────
     modifier = "Integrated"
     if any(w in obj_lower for w in ["compare", "comparative", "versus", "contrast"]):
@@ -461,11 +508,30 @@ def generate_title_recommendations(
 
     # ── Strip generic nouns to get the pure semantic topic ───────────────
     generic_nouns = {
+        # System/output nouns
         "system", "application", "platform", "tool", "framework", "model",
-        "management", "monitoring", "tracking", "information", "automated",
-        "smart", "online", "web", "mobile", "digital", "integrated",
-        "computerized", "electronic", "advanced", "based", "using",
-        "approach", "study", "analysis", "design", "development",
+        "dashboard", "database", "prototype", "solution", "service",
+        # System-type descriptors (these describe the KIND of system, not the domain)
+        "decision", "support", "intelligent", "enhanced", "predictive",
+        "automated", "smart", "integrated", "computerized", "electronic",
+        "advanced", "digital", "mobile", "online", "web", "based",
+        # Process/activity words
+        "management", "monitoring", "tracking", "information",
+        "detection", "recognition", "classification", "verification",
+        "prediction", "assessment", "evaluation", "optimization",
+        "processing", "generation", "registration", "identification",
+        "approach", "study", "analysis", "design", "development", "using",
+        # Generic output types
+        "device", "sensor", "apparatus", "equipment",
+        "level", "data", "real-time", "realtime",
+        # Method / technology words (describe HOW, not WHAT)
+        "computer", "vision", "machine", "artificial", "intelligence",
+        "deep", "neural", "network", "algorithm",
+        # Quality / descriptor adjectives
+        "adaptive", "comparative", "comprehensive", "efficient",
+        "effective", "innovative", "reliable", "scalable", "portable",
+        "interactive", "dynamic", "responsive", "modular",
+        "difficulty", "accuracy", "performance", "quality",
     }
 
     def _is_generic_word(w):
@@ -479,12 +545,66 @@ def generate_title_recommendations(
             return all(p in generic_nouns or p in stop or len(p) <= 2 for p in parts)
         return False
 
-    content_words = [
-        w for w in proposed_title.split()
-        if w.lower() not in stop and len(w) > 3
+    # Words that refer to audiences, beneficiaries, respondent populations,
+    # or generic context settings — must NEVER appear in a generated title.
+    _audience_words = {
+        # Health / medical
+        "healthcare", "health", "care", "allied", "medical",
+        "hospital", "clinic", "nurse", "nurses", "doctor", "doctors",
+        "patient", "patients",
+        # Business / corporate
+        "business", "enterprise", "enterprises", "corporate", "corporation",
+        "company", "companies", "firm", "firms", "establishment", "establishments",
+        "industry", "industries", "sector", "sectors",
+        "organization", "organizations", "organisation", "organisations",
+        "setting", "settings", "environment", "environments",
+        # Government / political / geographic context
+        "government", "governmental", "public", "private", "national",
+        "federal", "local", "regional", "global", "international",
+        "political", "civic", "state", "provincial",
+        # People / roles
+        "student", "students", "client", "clients",
+        "community", "communities", "beneficiary", "beneficiaries",
+        "respondent", "respondents", "participant", "participants",
+        "employee", "employees", "personnel", "staff", "worker", "workers",
+        "teacher", "teachers", "faculty", "officer", "officers",
+        "user", "users", "people", "resident", "residents",
+        # Places / institutions
+        "barangay", "municipal", "municipality", "city", "province",
+        "school", "university", "college",
+        # Geographic / directional
+        "north", "south", "east", "west", "central",
+        "negros", "occidental", "oriental",
+        # Institution names
+        "campus", "branch", "sti", "wnu",
+        # Education levels / grading
+        "senior", "junior", "high", "elementary", "grade", "grades",
+        "section", "sections", "class", "classes", "course",
+        "science", "math", "stem", "humss", "abm", "tvl", "ict",
+        # Beneficiaries / roles not yet covered
+        "farmer", "farmers", "customer", "customers",
+        "consumer", "consumers", "tourist", "tourists",
+        "guest", "guests", "prospective",
+    }
+
+    content_words = []
+    for w in proposed_title.split():
+        wl = w.lower()
+        if wl in stop or wl in _audience_words:
+            continue
+        # Keep short words only if they look like abbreviations (all caps, >= 2 chars)
+        # This preserves "QR", "AI", "VR", "AR" etc.
+        if len(w) <= 3:
+            if w.isupper() and len(w) >= 2:
+                content_words.append(w)
+            continue
+        content_words.append(w)
+
+    topic_words = [
+        w for w in content_words
+        if not _is_generic_word(w) and w.lower() not in _audience_words
     ]
-    topic_words = [w for w in content_words if not _is_generic_word(w)]
-    topic = " ".join(topic_words[:3]) if topic_words else " ".join(content_words[:3])
+    topic = " ".join(topic_words[:4]) if topic_words else " ".join(content_words[:3])
     if not topic:
         topic = proposed_title
 
@@ -511,92 +631,430 @@ def generate_title_recommendations(
         """Return 'An' before vowel-starting words, 'A' otherwise."""
         return "An" if word and word[0].lower() in "aeiou" else "A"
 
-    # ── 5 structurally distinct titles — each a different research angle ─
-    # scope_variants[0..4] ensures every suggestion targets a different audience
+    # ── 5 structurally distinct title patterns ──────────────────────────
+    # Each uses the student's actual topic words to stay relevant.
+    # topic.title() ensures proper capitalization.
+    _topic = topic.title()
     candidates = [
         {
-            "title": f"{_art(inferred_method)} {inferred_method} Approach to {topic.title()} {scope_variants[0]}",
+            "title": f"{_art(inferred_method)} {inferred_method} Approach to {_topic}",
             "reason": (
-                f"Leads with the method ({inferred_method}) rather than the system name — "
-                "reframes from 'building a system' to 'applying a technique', which "
-                "examiners treat as a distinct and separate study."
+                f"Leads with the methodology ({inferred_method}) instead of the subject "
+                "matter — structurally distinct from existing titles in the database."
             ),
         },
         {
-            "title": f"Predictive {topic.title()} Analytics Using {inferred_method} {scope_variants[1]}",
+            "title": f"{_topic} Analytics and Insights Using {inferred_method}",
             "reason": (
-                "Shifts the angle from operational (monitoring/tracking) to analytical "
-                "(discovering patterns and predicting outcomes) — clearly different from "
-                "any existing management or tracking system in the database."
-            ),
-        },
-        {
-            "title": (
-                f"{pivot_kw.title()}-Enhanced {topic.title()} {sn[2]} {scope_variants[2]}"
-                if pivot_kw else
-                f"{_art(modifier)} {modifier} {topic.title()} {sn[2]} Using {inferred_method} {scope_variants[2]}"
-            ),
-            "reason": (
-                (
-                    f"Introduces '{pivot_kw}' — a {dept_abbr} Research Agenda topic "
-                    "not yet covered by any similar entry — making the study genuinely "
-                    "novel while staying within the same subject domain."
-                )
-                if pivot_kw else
-                (
-                    f"Applies the '{modifier}' academic lens to the core topic with an "
-                    "explicit method, positioning the work as an advancement over existing studies."
-                )
+                "Reframes as a data analytics study focused on insights rather than "
+                "system development — a different research category."
             ),
         },
         {
             "title": (
-                f"An Intelligent Decision Support {sn[0]} for "
-                f"{topic.title()} Management {scope_variants[3]}"
+                f"{pivot_kw.title()}-Enhanced {_topic} {sn[2]}"
+                if pivot_kw else
+                f"{modifier} {_topic} {sn[2]} via {inferred_method}"
             ),
             "reason": (
-                "Reframes the research as a decision-support tool — broadening academic "
-                "impact while keeping the same domain. Structurally distinct from any "
-                "monitoring, enrollment, or tracking system in the database."
+                (
+                    f"Introduces '{pivot_kw}' — a {dept_abbr} Research Agenda keyword "
+                    "not present in any similar entry — adding a novel technical angle "
+                    "while keeping your original topic."
+                )
+                if pivot_kw else
+                (
+                    f"Adds the '{modifier}' qualifier with a different structural noun "
+                    f"({sn[2]}), positioning this as an advancement over existing work."
+                )
             ),
         },
         {
-            "title": f"{_art(modifier)} {modifier} {inferred_method}-Based {topic.title()} {sn[4]} {scope_variants[4]}",
+            "title": f"{_topic} Decision Support {sn[3]} with {inferred_method}",
             "reason": (
-                f"Uses '{modifier}' as an academic qualifier with the methodology as a "
-                "compound adjective — signals both novelty and technical depth in a "
-                "title structure not present in any existing similar entry."
+                "Repositions as a decision-support tool — a distinct academic category "
+                "that doesn't overlap with existing system-development titles."
+            ),
+        },
+        {
+            "title": f"A Comparative Study of {_topic} Methods Using {inferred_method}",
+            "reason": (
+                "Frames as a comparative research study instead of system development "
+                "— evaluated on a different academic rubric."
             ),
         },
     ]
 
-    # ── SBERT-guided re-ranking: surface suggestions most distinct from ─
-    # existing similar titles. Uses the same semantic model already loaded
-    # so there is no extra cost. Candidates with the lowest avg similarity
-    # to the top-3 similar titles are ranked first (most novel first).
-    if similar_titles:
+    # ── BGE similarity filter ─────────────────────────────────────────────
+    _rejected_norm = {t.strip().lower() for t in (rejected_titles or [])}
+    ref_texts = (all_existing_titles or similar_titles)[:10]
+
+    # Proper display names for lowercase acronyms in AGENDA_KEYWORDS
+    _KW_DISPLAY: dict[str, str] = {
+        "iot": "IoT", "nlp": "NLP", "lms": "LMS",
+        "ai": "AI", "ebusiness": "eBusiness",
+    }
+
+    # Per-department application niches for pivot fallback titles.
+    # These deliberately avoid the student's original domain so that
+    # pivot titles are semantically distinct from rejected entries.
+    _PIVOT_APPS: dict[str, list[str]] = {
+        "CICT": [
+            "Campus Resource Management",
+            "Student Performance Prediction",
+            "Document Verification",
+            "Cybersecurity Threat Detection",
+            "Smart Library Catalog Management",
+            "Energy Consumption Monitoring",
+            "Online Examination Management",
+        ],
+        "CBMA": [
+            "Supply Chain Optimization",
+            "Financial Risk Assessment",
+            "Employee Performance Evaluation",
+            "Customer Retention Analysis",
+            "Microfinance Portfolio Management",
+        ],
+        "CCJE": [
+            "Crime Hotspot Prediction",
+            "Evidence Chain Tracking",
+            "Community Safety Reporting",
+            "Forensic Case Management",
+        ],
+        "CED": [
+            "Personalized Curriculum Delivery",
+            "Early Reading Intervention",
+            "Teacher Performance Monitoring",
+            "Adaptive Assessment Design",
+        ],
+        "CoE": [
+            "Structural Health Monitoring",
+            "Renewable Energy Optimization",
+            "Traffic Flow Management",
+            "Industrial Equipment Maintenance",
+        ],
+        "CHTM": [
+            "Guest Satisfaction Monitoring",
+            "Tourism Event Management",
+            "Hotel Revenue Optimization",
+            "Food Safety Compliance Tracking",
+        ],
+        "CAS": [
+            "Community Sentiment Analysis",
+            "Cultural Heritage Documentation",
+            "Environmental Impact Assessment",
+            "Language Learning Proficiency Tracking",
+        ],
+    }
+    _pivot_app_pool = _PIVOT_APPS.get(dept_abbr, [
+        "Information Management",
+        "Data Processing",
+        "Smart Resource Allocation",
+    ])
+
+    def _novel_pivot_candidates():
+        """
+        Generate 3 completely agenda-driven fallback titles that deliberately
+        avoid ALL topic words from the original title.  Used only when the
+        primary candidates are too similar to rejected entries.
+        Each pivot uses a different application niche instead of the original
+        method, so the title is semantically distinct from the rejected entry.
+        """
+        # Pick up to 3 distinct agenda keywords not already in the title
+        pivots = [
+            k for k in agenda_kws
+            if k not in combined_input
+        ][:3]
+        if not pivots:
+            pivots = AGENDA_KEYWORDS.get(dept_abbr, ["data analytics", "IoT", "cloud"])[:3]
+        pivot_pats = []
+        for i, pk in enumerate(pivots):
+            pk_display = _KW_DISPLAY.get(pk.lower(), pk.title())
+            article    = _art(pk_display)
+            # Rotate through application niches so each pivot title addresses
+            # a different domain — no inferred_method reuse here.
+            app_niche  = _pivot_app_pool[i % len(_pivot_app_pool)]
+            pivot_pats.append({
+                "title":     f"{article} {pk_display}-Based {app_niche} {sn[i % len(sn)]}",
+                "_pivot_kw": pk,   # temporary marker — removed after risk scoring
+                "reason":    "",   # filled in after est_risk_pct is known
+            })
+        return pivot_pats
+
+    if ref_texts:
         try:
-            _m        = get_model()
+            _m         = get_model()
             cand_texts = [c["title"] for c in candidates]
-            ref_texts  = similar_titles[:3]
             all_enc    = _m.encode(cand_texts + ref_texts, convert_to_numpy=True)
             cand_enc   = all_enc[:len(cand_texts)]
-            ref_enc    = all_enc[len(cand_texts):]
-            sims       = cosine_similarity(cand_enc, ref_enc).mean(axis=1)
-            # Ascending sort: most semantically distinct candidate goes first
-            candidates = [c for c, _ in sorted(
-                zip(candidates, sims), key=lambda x: x[1]
-            )]
-        except Exception:
-            pass  # fall back to template order if model unavailable
+            exist_enc  = all_enc[len(cand_texts):]
+            max_exist  = cosine_similarity(cand_enc, exist_enc).max(axis=1)
 
-    # Remove any suggestion that already exists in the database
+            if _rejected_norm:
+                rej_list = list(_rejected_norm)[:10]
+                # Strip filler from rejected titles so generic words don't
+                # inflate rejection risk between unrelated titles.
+                rej_stripped = [_strip_title_filler(t) for t in rej_list]
+                rej_enc  = _m.encode(rej_stripped, convert_to_numpy=True)
+                cand_stripped = [_strip_title_filler(c["title"]) for c in candidates]
+                cand_strip_enc = _m.encode(cand_stripped, convert_to_numpy=True)
+                max_rej  = cosine_similarity(cand_strip_enc, rej_enc).max(axis=1)
+            else:
+                max_rej = [0.0] * len(candidates)
+
+            paired   = list(zip(candidates, max_exist, max_rej))
+            # Keep candidates that are safe from rejection risk (threshold 0.60)
+            # Previously 0.45 was too strict — killed relevant candidates and
+            # replaced them with random unrelated pivot titles.
+            filtered = [(c, me, mr) for c, me, mr in paired if mr < 0.60]
+
+            # If rejection filter wiped everything, keep the original candidates
+            # sorted by lowest rejection risk rather than pivoting to random topics.
+            # Pivot candidates are only used as supplementary additions.
+            if not filtered:
+                # Fall back to original candidates sorted by rejection risk (lowest first)
+                paired.sort(key=lambda x: x[2])
+                filtered = paired[:5]
+
+            filtered.sort(key=lambda x: x[1])
+            passed    = [c for c, me, _ in filtered if me < 0.65]
+            fallbacks = [c for c, me, _ in filtered if me >= 0.65]
+            # Attach estimated panel risk (title-only, vs rejected titles) to each rec
+            all_cands = passed + fallbacks
+
+            def _fill_pivot_reason(c: dict, mr: float) -> None:
+                """Fill in the deferred reason for pivot candidates based on actual risk."""
+                pk = c.pop("_pivot_kw", None)
+                if pk is None:
+                    return  # not a pivot candidate — keep its pre-generated reason
+                if mr < 0.45:
+                    c["reason"] = (
+                        f"Pivots to the agenda keyword '{pk}' as the central concept — "
+                        "distinct from all existing and rejected entries. Strong novel angle."
+                    )
+                elif mr < 0.70:
+                    c["reason"] = (
+                        f"Pivots to the agenda keyword '{pk}' as the central concept — "
+                        "moderate semantic similarity with existing entries detected. "
+                        "Refine with a specific application domain or methodology to strengthen."
+                    )
+                else:
+                    c["reason"] = (
+                        f"Pivots to the agenda keyword '{pk}' — similar titles already exist "
+                        "in the database. Add a specific scope, method, or application domain "
+                        "to clearly differentiate this from prior work."
+                    )
+
+            if _rejected_norm:
+                try:
+                    all_cand_stripped = [_strip_title_filler(c["title"]) for c in all_cands]
+                    ac_enc  = _m.encode(all_cand_stripped, convert_to_numpy=True)
+                    ac_rej  = cosine_similarity(ac_enc, rej_enc).max(axis=1)
+                    for c, mr in zip(all_cands, ac_rej):
+                        c["est_risk_pct"] = round(float(mr) * 100, 1)
+                        _fill_pivot_reason(c, mr)
+                except Exception:
+                    for c in all_cands:
+                        c.pop("_pivot_kw", None)
+                        c.setdefault("est_risk_pct", 0.0)
+            else:
+                for c in all_cands:
+                    _fill_pivot_reason(c, 0.0)
+                    c["est_risk_pct"] = 0.0
+            candidates = all_cands
+        except Exception:
+            pass  # fall back to original order if model is unavailable
+
+    # Remove exact title duplicates already in the database
     recs = [
         c for c in candidates
         if c["title"].strip().lower() not in existing_normalized
     ]
 
     return recs[:5]
+
+
+# ── Generic / filler words stripped before quick-similarity encoding ──
+_TITLE_FILLER = {
+    # articles & prepositions
+    "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+    "with", "using", "based", "its", "this", "are", "is", "be", "as",
+    "by", "from", "that", "which", "via", "through",
+    # generic system / research words (inflate similarity between ANY titles)
+    "system", "systems", "study", "research", "analysis", "design",
+    "development", "implementation", "approach", "model", "application",
+    "platform", "tool", "framework", "solution", "module", "prototype",
+    "project", "proposed", "web-based", "web", "mobile", "online",
+    "enhanced", "improved", "automated", "smart", "intelligent",
+    "integrated", "advanced", "computerized", "digital", "electronic",
+    "ai-based", "ai", "machine", "learning",
+    # technology / methodology prefixes
+    "blockchain", "cloud", "iot", "neural", "deep",
+    "powered", "driven", "enabled", "arduino", "raspberry",
+    # generic activity / output words (appear in EVERY domain)
+    "monitoring", "management", "tracking", "detection", "recognition",
+    "prediction", "classification", "verification", "assessment",
+    "evaluation", "optimization", "processing", "generation",
+    "identification", "registration", "attendance", "scheduling",
+    "device", "apparatus", "equipment", "sensor", "sensors",
+    "real-time", "realtime", "portable", "wearable",
+    "level", "data", "information",
+}
+
+
+def _is_filler_word(word: str) -> bool:
+    """Check if a word is filler, including common plural forms."""
+    w = word.lower()
+    if w in _TITLE_FILLER or len(w) <= 1:
+        return True
+    # Handle plurals: "systems" → "system", "sensors" → "sensor"
+    if w.endswith("s") and len(w) > 2 and w[:-1] in _TITLE_FILLER:
+        return True
+    return False
+
+
+def _strip_title_filler(title: str) -> str:
+    """Remove generic filler words so embeddings focus on domain-specific content.
+    Handles hyphenated compounds and plural forms."""
+    result = []
+    for w in title.split():
+        clean = w.lower().strip(".,;:!?()\"'-")
+        if len(clean) <= 1:
+            continue
+        if _is_filler_word(clean):
+            continue
+        # Decompose hyphenated compounds: remove if ALL parts are filler
+        if '-' in clean:
+            parts = [p for p in clean.split('-') if p]
+            if parts and all(_is_filler_word(p) for p in parts):
+                continue
+        result.append(w)
+    # If stripping removed everything, keep original (very short / generic titles)
+    return " ".join(result) if result else title
+
+
+def _batch_get_embeddings(texts: list[str]) -> np.ndarray:
+    """Encode a list of texts, using cache where possible, batch-encoding the rest."""
+    keys = [hashlib.md5((t or "").encode("utf-8")).hexdigest() for t in texts]
+    result = [None] * len(texts)
+    to_encode = []   # (index, text) pairs that are NOT cached
+    for i, (k, t) in enumerate(zip(keys, texts)):
+        if k in _embedding_cache:
+            result[i] = _embedding_cache[k]
+        else:
+            to_encode.append((i, k, t or ""))
+
+    if to_encode:
+        batch_texts = [t for _, _, t in to_encode]
+        batch_embs = get_model().encode(batch_texts, convert_to_numpy=True)
+        for (i, k, _), emb in zip(to_encode, batch_embs):
+            _embedding_cache[k] = emb
+            result[i] = emb
+
+    return np.array(result)
+
+
+def quick_title_similarity(proposed_title: str, entries: list[dict]) -> dict:
+    """
+    Fast title-only similarity check for the live meter.
+    Uses stripped (filler-free) titles + batch encoding for speed & accuracy.
+    Returns {score, top_match, color, count_similar}.
+    """
+    if not entries or not proposed_title.strip():
+        return {"score": 0.0, "top_match": "", "color": "success", "count_similar": 0}
+
+    stripped_query = _strip_title_filler(proposed_title)
+    entry_titles = [e.get("title") or "" for e in entries]
+    stripped_entries = [_strip_title_filler(t) for t in entry_titles]
+
+    # Batch encode everything at once
+    all_texts = [stripped_query] + stripped_entries
+    all_embs = _batch_get_embeddings(all_texts)
+    q_emb = all_embs[0:1]
+    e_embs = all_embs[1:]
+
+    # Vectorised cosine similarity (single matrix op)
+    scores = cosine_similarity(q_emb, e_embs)[0]
+
+    max_idx = int(np.argmax(scores))
+    max_pct = round(float(scores[max_idx]) * 100, 1)
+    count_similar = int(np.sum(scores >= 0.65))
+    if max_pct >= 90:
+        color = "danger"
+    elif max_pct >= 75:
+        color = "warning"
+    else:
+        color = "success"
+    return {
+        "score": max_pct,
+        "top_match": entries[max_idx].get("title", ""),
+        "color": color,
+        "count_similar": count_similar,
+    }
+
+
+def get_word_matches(proposed_title: str, entries: list[dict], top_n: int = 5) -> list[dict]:
+    """
+    For each of the top-N most similar entries (by title), find which words
+    in the proposed title semantically overlap.
+    Uses batch encoding for speed.
+    Returns list of {title, score, matching_words[]}.
+    """
+    if not entries or not proposed_title.strip():
+        return []
+    stop = {
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+        "with", "using", "based", "its", "this", "are", "is", "be", "as",
+        "by", "from", "that", "which", "system", "study", "research",
+    }
+
+    # Use stripped titles for ranking, but report matches on original titles
+    stripped_query = _strip_title_filler(proposed_title)
+    entry_titles = [e.get("title") or "" for e in entries]
+    stripped_entries = [_strip_title_filler(t) for t in entry_titles]
+
+    all_texts = [stripped_query] + stripped_entries
+    all_embs = _batch_get_embeddings(all_texts)
+    q_emb = all_embs[0:1]
+    e_embs = all_embs[1:]
+    scores = cosine_similarity(q_emb, e_embs)[0]
+
+    # Get top-N indices
+    top_indices = np.argsort(scores)[::-1][:top_n]
+
+    proposed_words = [w for w in proposed_title.split() if w.lower() not in stop and len(w) > 2]
+
+    # Batch-encode proposed words for semantic matching
+    pw_embs = _batch_get_embeddings(proposed_words) if proposed_words else np.array([])
+
+    results = []
+    for idx in top_indices:
+        sim = float(scores[idx])
+        entry = entries[idx]
+        entry_title_lower = (entry.get("title") or "").lower()
+        entry_content_words = [w for w in entry_title_lower.split()
+                               if w not in stop and len(w) > 3]
+
+        matching = []
+        if proposed_words and entry_content_words:
+            # Batch-encode entry words
+            ew_embs = _batch_get_embeddings(entry_content_words)
+            for pi, pw in enumerate(proposed_words):
+                if pw.lower() in entry_title_lower:
+                    matching.append(pw)
+                    continue
+                # Semantic: check max similarity of this proposed word vs entry words
+                if len(pw_embs) > 0 and len(ew_embs) > 0:
+                    word_sims = cosine_similarity(pw_embs[pi:pi+1], ew_embs)[0]
+                    if word_sims.max() >= 0.75:
+                        matching.append(pw)
+
+        results.append({
+            "title": entry.get("title", ""),
+            "score": round(sim * 100, 1),
+            "matching_words": list(dict.fromkeys(matching)),
+        })
+    return results
 
 
 def compute_rejection_risk(
@@ -619,21 +1077,30 @@ def compute_rejection_risk(
     }
     if not rejected_entries:
         return _no_data
-    scores = compute_weighted_similarity(
-        proposed_title, proposed_objectives, proposed_scope, rejected_entries
-    )
+    # Title-only comparison: panel risk is about the title's novelty,
+    # not the entire proposal. Using weighted obj+scope means ANY title
+    # in the same research domain shows High Risk — defeating the purpose.
+    # Strip filler words so generic terms like "system", "using", "detection"
+    # don't inflate the similarity between unrelated titles.
+    q_stripped = _strip_title_filler(proposed_title)
+    q_emb  = _get_cached_embedding(q_stripped)
+    scores = []
+    for e in rejected_entries:
+        e_stripped = _strip_title_filler(e.get("title") or "")
+        e_emb = _get_cached_embedding(e_stripped)
+        scores.append(float(cosine_similarity([q_emb], [e_emb])[0][0]))
     if not scores:
         return _no_data
     max_idx = int(np.argmax(scores))
     risk_pct = round(float(scores[max_idx]) * 100, 1)
     top_match = rejected_entries[max_idx]["title"]
-    if risk_pct >= 70:
+    if risk_pct >= 80:
         label, color = "High Risk", "danger"
         message = (
             f"Very similar to a previously rejected title ({risk_pct}% match). "
             "Panelists are likely to reject this again — significant revision recommended."
         )
-    elif risk_pct >= 40:
+    elif risk_pct >= 65:
         label, color = "Moderate Risk", "warning"
         message = (
             f"Some resemblance to a rejected proposal ({risk_pct}% match). "
@@ -642,15 +1109,18 @@ def compute_rejection_risk(
     else:
         label, color = "Low Risk", "success"
         message = (
-            f"Doesn't strongly resemble any rejected title ({risk_pct}% max match). "
-            "Your title appears clear of prior panel rejections."
+            "Your title does not resemble any previously rejected proposal. "
+            "You're clear of prior panel rejections."
         )
     return {
         "risk_pct": risk_pct,
         "label": label,
         "color": color,
         "message": message,
-        "top_match": top_match,
+        # Only show the matched rejected title when there's a meaningful
+        # resemblance (Moderate/High).  At Low Risk the "closest" match is
+        # essentially random noise — showing it confuses users.
+        "top_match": top_match if risk_pct >= 65 else None,
     }
 
 
@@ -758,9 +1228,15 @@ def analyze(
         if r["color"] in ("danger", "warning")
     ]
     all_existing_titles = [r["title"] for r in results]
+    rejected_titles     = [r["title"] for r in results if r.get("status") == "Rejected"]
     title_recommendations = generate_title_recommendations(
         proposed_title, top_similar_titles, verdict["color"], dept_name,
-        proposed_objectives, all_existing_titles,
+        proposed_objectives, all_existing_titles, rejected_titles,
+    )
+
+    # Word swaps — specific phrase replacements (generated for any similarity level)
+    word_swaps = generate_word_swaps(
+        proposed_title, top_similar_titles, dept_name,
     )
 
     return {
@@ -774,4 +1250,5 @@ def analyze(
         "suggestions": suggestions,
         "agenda_alignment": agenda_alignment,
         "title_recommendations": title_recommendations,
+        "word_swaps": word_swaps,
     }

@@ -17,42 +17,31 @@
 <!-- Navbar -->
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
   <div class="container-fluid px-4">
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('admin') }}">
       <i class="bi bi-search-heart-fill fs-4"></i>
       <span>ResearchCheck</span>
       <span class="badge bg-accent text-dark ms-1 small">Admin</span>
     </a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-    <div class="collapse navbar-collapse" id="navbarNav">
-      <ul class="navbar-nav ms-auto align-items-center gap-2">
-        <li class="nav-item">
-          <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
-            <i class="bi bi-search me-1"></i>Analyze
-          </a>
-        </li>
-        <li class="nav-item">
-          <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
-            <i class="bi bi-person-circle me-1"></i>Profile
-          </a>
-        </li>
-        <li class="nav-item">
-          <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm fw-semibold">
-            <i class="bi bi-box-arrow-right me-1"></i>Logout
-          </a>
-        </li>
-        <li class="nav-item">
-          <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
-            <i class="bi bi-bar-chart me-1"></i>Analytics
-          </a>
-        </li>
-        <li class="nav-item">
-          <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
-            <i class="bi bi-clock-history me-1"></i>Log
-          </a>
-        </li>
-      </ul>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
+        <i class="bi bi-shield-fill text-warning me-1"></i>
+        {{ user.username }} &ndash; {{ (user.department_name or 'All').split(' \u2013 ')[0] }}
+      </span>
+      <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-bar-chart me-1"></i>Analytics
+      </a>
+      <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-clock-history me-1"></i>Log
+      </a>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-search me-1"></i>Run Check
+      </a>
+      <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-person-circle me-1"></i>Profile
+      </a>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+        <i class="bi bi-box-arrow-right me-1"></i>Logout
+      </a>
     </div>
   </div>
 </nav>
@@ -71,17 +60,19 @@
     {% endif %}
   {% endwith %}
 
-  <!-- Page Header -->
-  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <!-- Page Hero -->
+  <div class="page-hero d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-      <h3 class="fw-bold mb-1"><i class="bi bi-shield-fill-check text-danger me-2"></i>Admin Dashboard</h3>
-      <p class="text-muted mb-0 small">Manage research entries in the repository</p>
+      <div class="text-muted small mb-1"><i class="bi bi-shield-fill-check text-danger me-1"></i>Admin Dashboard</div>
+      <h4 class="fw-bold mb-1">Research Repository</h4>
+      <p class="text-muted mb-0 small">{{ user.department_name or 'All Departments' }}</p>
     </div>
-    <div class="d-flex gap-2">
-      <span class="badge bg-danger px-3 py-2 rounded-3">
-        <i class="bi bi-database-fill me-1"></i>{{ entries | length }} entries in {{ current_dept }}
-      </span>
-      <button class="btn btn-accent btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <div class="stat-pill">
+        <div class="sn">{{ entries | length }}</div>
+        <div class="sl">Entries</div>
+      </div>
+      <button class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
         <i class="bi bi-plus-circle-fill me-1"></i>Add Entry
       </button>
     </div>
@@ -131,14 +122,31 @@
   </div>
   {% endif %}
 
-  <div class="row g-4">
+  <!-- Inline Stats Row -->
+  <div class="d-flex flex-wrap gap-3 mb-4">
+    <div class="card border-0 bg-primary bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
+      <div class="fs-4 fw-bold text-primary">{{ entries | length }}</div>
+      <div class="text-muted small">Total</div>
+    </div>
+    <div class="card border-0 bg-success bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
+      <div class="fs-4 fw-bold text-success">{{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}</div>
+      <div class="text-muted small">Approved</div>
+    </div>
+    <div class="card border-0 bg-danger bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
+      <div class="fs-4 fw-bold text-danger">{{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}</div>
+      <div class="text-muted small">Rejected</div>
+    </div>
+    <div class="card border-0 bg-info bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
+      <div class="fs-4 fw-bold text-info">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
+      <div class="text-muted small">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
+    </div>
+  </div>
 
-    <!-- Left: Research Entries Table -->
-    <div class="col-xl-8">
-      <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository – {{ current_dept }}</h6>
-        </div>
+  <!-- Research Entries Table (full width) -->
+  <div class="card border-0 shadow-sm rounded-3">
+    <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
+      <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository – {{ current_dept }}</h6>
+    </div>
 
         <!-- Filters -->
         <div class="px-4 pt-3 pb-2 border-bottom">
@@ -255,86 +263,6 @@
           </table>
         </div>
       </div>
-    </div>
-
-    <!-- Right: Quick Stats + Add Form Button -->
-    <div class="col-xl-4">
-
-      <!-- Stats -->
-      <div class="row g-3 mb-3">
-        <div class="col-6">
-          <div class="card border-0 bg-primary bg-opacity-10 rounded-3 p-3 text-center">
-            <div class="fs-2 fw-bold text-primary">{{ entries | length }}</div>
-            <div class="text-muted small">Total Entries</div>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="card border-0 bg-success bg-opacity-10 rounded-3 p-3 text-center">
-            <div class="fs-2 fw-bold text-success">
-              {{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}
-            </div>
-            <div class="text-muted small">Approved</div>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="card border-0 bg-danger bg-opacity-10 rounded-3 p-3 text-center">
-            <div class="fs-2 fw-bold text-danger">
-              {{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}
-            </div>
-            <div class="text-muted small">Rejected</div>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="card border-0 bg-info bg-opacity-10 rounded-3 p-3 text-center">
-            <div class="fs-2 fw-bold text-info">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
-            <div class="text-muted small">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Programs list for dept_admin -->
-      {% if user.role == 'dept_admin' and programs %}
-      <div class="card border-0 shadow-sm rounded-3 mb-3">
-        <div class="card-header py-3 px-4 bg-info bg-opacity-10">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-mortarboard-fill me-2 text-info"></i>Programs in Your Department</h6>
-        </div>
-        <div class="card-body px-4 py-3">
-          <ul class="list-unstyled mb-0">
-            {% for prog in programs %}
-            <li class="d-flex align-items-center gap-2 {% if not loop.last %}mb-2{% endif %}">
-              <i class="bi bi-check-circle-fill text-info small"></i>
-              <span class="small fw-semibold">{{ prog.name }}</span>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
-      </div>
-      {% endif %}
-
-      <!-- Legend -->
-      <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header py-3 px-4">
-          <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle me-2 text-primary"></i>Similarity Thresholds</h6>
-        </div>
-        <div class="card-body px-4 py-3">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="badge bg-danger">❌ Duplicate</span>
-            <span class="text-muted small">90% – 100% similarity</span>
-          </div>
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="badge bg-warning text-dark">⚠️ Highly Similar</span>
-            <span class="text-muted small">70% – 89% similarity</span>
-          </div>
-          <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-success">✅ Acceptable</span>
-            <span class="text-muted small">Below 70% similarity</span>
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </div>
-</div>
 
 {% endif %}<!-- end research tab -->
 
@@ -725,9 +653,9 @@
                         placeholder="Describe the research objectives..." required></textarea>
             </div>
             <div class="col-12">
-              <label class="form-label fw-semibold">Scope and Limitations <span class="text-danger">*</span></label>
+              <label class="form-label fw-semibold">Scope <span class="text-danger">*</span></label>
               <textarea class="form-control" name="scope" rows="3"
-                        placeholder="Define the scope and limitations..." required></textarea>
+                        placeholder="Define the scope of the study..." required></textarea>
             </div>
             <div class="col-md-4">
               <label class="form-label fw-semibold">Year <span class="text-danger">*</span></label>
@@ -860,7 +788,7 @@
 
 <!-- Footer -->
 <footer class="footer-bar text-center py-3 mt-4">
-  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>

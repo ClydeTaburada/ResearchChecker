@@ -125,14 +125,14 @@
   {% endwith %}
 </div>
 
-<!-- Student Group Panel -->
+<!-- Unified Page Layout: 2-col for students, centered for others -->
 {% if user and user.role == 'student' %}
 {% set approved_ct = group_submissions | selectattr('status','eq','Approved') | list | length %}
 {% set pending_ct  = group_submissions | selectattr('status','eq','Pending')  | list | length %}
-<div class="container pb-3 pt-4">
+<div class="container-fluid px-4 pt-3 pb-4">
 
-  <!-- ── Compact hero bar ── -->
-  <div class="sh-hero shadow-sm mb-4">
+  <!-- Compact hero bar -->
+  <div class="sh-hero shadow-sm mb-3">
     <div class="d-flex align-items-center flex-wrap gap-3">
       <div class="d-flex align-items-center gap-3 flex-grow-1">
         <div class="rounded-3 overflow-hidden border border-primary border-opacity-25 bg-light flex-shrink-0 d-flex align-items-center justify-content-center"
@@ -161,17 +161,18 @@
     </div>
   </div>
 
-  <!-- ── Main cards ── -->
-  <div class="row g-3">
+  <!-- 2-col: left = group + proposals, right = form -->
+  <div class="row g-3 align-items-start">
 
-    <!-- Group Info -->
-    <div class="col-lg-5">
-      <div class="card border-0 shadow-sm rounded-3 overflow-hidden h-100">
+    <!-- LEFT: group info + proposals stacked -->
+    <div class="col-xl-5 col-lg-5">
+
+      <!-- Group info card -->
+      <div class="card border-0 shadow-sm rounded-3 overflow-hidden mb-3">
         <div class="card-header border-0 py-3 px-4" style="background:#f0f4ff">
           <h6 class="mb-0 fw-bold text-primary"><i class="bi bi-people-fill me-2"></i>My Group</h6>
         </div>
         <div class="card-body p-0">
-          <!-- Group name -->
           <div class="d-flex align-items-center gap-3 px-4 py-3 border-bottom">
             <div class="flex-shrink-0 rounded-3 d-flex align-items-center justify-content-center bg-primary bg-opacity-10" style="width:34px;height:34px">
               <i class="bi bi-tag-fill text-primary" style="font-size:.8rem"></i>
@@ -181,7 +182,6 @@
               <div class="fw-semibold small">{{ user.group_name or '—' }}</div>
             </div>
           </div>
-          <!-- Program -->
           <div class="d-flex align-items-center gap-3 px-4 py-3 border-bottom">
             <div class="flex-shrink-0 rounded-3 d-flex align-items-center justify-content-center bg-primary bg-opacity-10" style="width:34px;height:34px">
               <i class="bi bi-mortarboard-fill text-primary" style="font-size:.8rem"></i>
@@ -191,7 +191,6 @@
               <div class="fw-semibold small">{{ user.program_name or '—' }}</div>
             </div>
           </div>
-          <!-- Leader & Adviser -->
           <div class="row g-0">
             <div class="col-6 px-4 py-3 border-end border-bottom">
               <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd" class="mb-2">Team Leader</div>
@@ -210,7 +209,6 @@
               </div>
             </div>
           </div>
-          <!-- Members -->
           <div class="px-4 py-3">
             <div class="d-flex align-items-center justify-content-between mb-2">
               <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#adb5bd">Members</div>
@@ -232,11 +230,9 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Proposals -->
-    <div class="col-lg-7">
-      <div class="card border-0 shadow-sm rounded-3 overflow-hidden h-100 d-flex flex-column">
+      <!-- Proposals card -->
+      <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
         <div class="card-header border-0 py-3 px-4" style="background:#f0f9f4">
           <div class="d-flex align-items-center justify-content-between mb-2">
             <h6 class="mb-0 fw-bold text-success"><i class="bi bi-journal-text me-2"></i>My Proposals</h6>
@@ -247,7 +243,7 @@
             <div class="rounded-pill {{ pb_cls }} idx-progress-fill" data-fill="{{ (sub_count / 3 * 100)|int }}"></div>
           </div>
         </div>
-        <div class="card-body px-4 py-3 flex-grow-1">
+        <div class="card-body px-4 py-3">
           {% if group_submissions %}
           <div class="d-flex flex-column gap-2">
             {% for s in group_submissions %}
@@ -279,12 +275,12 @@
             {% endfor %}
           </div>
           {% else %}
-          <div class="text-center py-4">
-            <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width:52px;height:52px">
-              <i class="bi bi-journal-plus text-muted" style="font-size:1.3rem"></i>
+          <div class="text-center py-3">
+            <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-2" style="width:44px;height:44px">
+              <i class="bi bi-journal-plus text-muted" style="font-size:1.1rem"></i>
             </div>
             <p class="fw-semibold text-dark mb-1 small">No proposals yet</p>
-            <p class="text-muted mb-0" style="font-size:.78rem">Use the similarity checker below to validate your title before submitting.</p>
+            <p class="text-muted mb-0" style="font-size:.78rem">Use the form on the right to validate your title.</p>
           </div>
           {% endif %}
         </div>
@@ -313,13 +309,14 @@
           {% endif %}
         </div>
       </div>
-    </div>
 
-  </div>
-</div>
-{% endif %}<!-- end student panel -->
+    </div><!-- /left col -->
 
-<!-- Hero Section -->
+    <!-- RIGHT: form -->
+    <div class="col-xl-7 col-lg-7">
+
+{% else %}
+<!-- Non-student: hero + centered form -->
 <div class="hero-section py-5 mb-4">
   <div class="container">
     <div class="row justify-content-center text-center">
@@ -335,12 +332,12 @@
     </div>
   </div>
 </div>
-
-<!-- Main Analysis Form -->
 <div class="container pb-5">
   <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
+{% endif %}
 
+      <!-- ── THESIS PROPOSAL FORM ── -->
       <div class="card shadow-sm border-0 rounded-3">
         <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
           <h5 class="mb-0 fw-semibold">
@@ -349,7 +346,6 @@
           </h5>
         </div>
         <div class="card-body p-4">
-
           <form method="POST" action="{{ url_for('analyze_route') }}" id="analyzeForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if user and user.role == 'admin' %}
@@ -378,7 +374,6 @@
               <div class="form-text">Filter research comparison by department and program.</div>
             </div>
             {% else %}
-              <!-- Pass dept/prog IDs as hidden fields for student/panelist -->
               {% if user %}
               <input type="hidden" name="department_id" value="{{ user.department_id or '' }}" />
               <input type="hidden" name="program_id" value="{{ user.program_id or '' }}" />
@@ -395,7 +390,6 @@
               </div>
             {% endif %}
 
-            <!-- Title -->
             <div class="mb-3">
               <label for="title" class="form-label fw-semibold">
                 <i class="bi bi-bookmark-fill me-1 text-primary"></i>Research Title <span class="text-danger">*</span>
@@ -403,31 +397,52 @@
               <input type="text" class="form-control form-control-lg" id="title" name="title"
                      placeholder="e.g., AI-Based Enrollment System Using Machine Learning"
                      required />
+
+              <!-- Live Similarity Meter -->
+              <div id="liveMeter" class="mt-2" style="display:none;">
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height:8px;border-radius:4px;">
+                    <div id="liveMeterBar" class="progress-bar" style="width:0%;transition:width .4s,background-color .4s;"></div>
+                  </div>
+                  <span id="liveMeterPct" class="fw-bold" style="font-size:.85rem;min-width:40px;text-align:right;">0%</span>
+                  <span id="liveMeterSpinner" class="d-none">
+                    <span class="spinner-border spinner-border-sm text-muted" style="width:14px;height:14px;"></span>
+                  </span>
+                </div>
+                <div id="liveMeterInfo" class="mt-1" style="font-size:.72rem;color:#6c757d;"></div>
+                <!-- Word-level matches (expandable) -->
+                <div id="wordMatchPanel" class="mt-2" style="display:none;">
+                  <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:.72rem;"
+                          onclick="document.getElementById('wordMatchDetails').classList.toggle('d-none')">
+                    <i class="bi bi-eye me-1"></i><span id="wordMatchToggleText">Show matching words</span>
+                  </button>
+                  <div id="wordMatchDetails" class="d-none mt-1">
+                    <div id="wordMatchContent"></div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <!-- Objectives -->
             <div class="mb-3">
               <label for="objectives" class="form-label fw-semibold">
                 <i class="bi bi-list-check me-1 text-primary"></i>Research Objectives <span class="text-danger">*</span>
               </label>
-              <textarea class="form-control" id="objectives" name="objectives" rows="4"
+              <textarea class="form-control" id="objectives" name="objectives" rows="3"
                         placeholder="e.g., To develop an AI-powered enrollment system that automates student registration and subject loading..."
                         required></textarea>
               <div class="form-text">Briefly describe what your research aims to achieve.</div>
             </div>
 
-            <!-- Scope -->
             <div class="mb-4">
               <label for="scope" class="form-label fw-semibold">
-                <i class="bi bi-bounding-box me-1 text-primary"></i>Scope and Limitations <span class="text-danger">*</span>
+                <i class="bi bi-bounding-box me-1 text-primary"></i>Scope <span class="text-danger">*</span>
               </label>
-              <textarea class="form-control" id="scope" name="scope" rows="3"
+              <textarea class="form-control" id="scope" name="scope" rows="2"
                         placeholder="e.g., This study covers undergraduate students of the Computer Science department..."
                         required></textarea>
               <div class="form-text">Define what your research covers and what it excludes.</div>
             </div>
 
-            <!-- Submit -->
             <div class="d-grid">
               <button type="submit" class="btn btn-accent btn-lg fw-bold" id="analyzeBtn">
                 <span id="btnText"><i class="bi bi-search me-2"></i>Analyze Similarity</span>
@@ -436,45 +451,80 @@
                 </span>
               </button>
             </div>
-
           </form>
         </div>
       </div>
 
-      <!-- Info Cards -->
-      <div class="row g-3 mt-3">
-        <div class="col-md-4">
-          <div class="card border-0 bg-success bg-opacity-10 text-center p-3 rounded-3">
-            <i class="bi bi-check-circle-fill text-success fs-3 mb-2"></i>
-            <div class="fw-semibold text-success">✅ Acceptable</div>
-            <small class="text-muted">Similarity below 70%</small>
-          </div>
+      <!-- Legend -->
+      <div class="d-flex flex-wrap gap-3 mt-3 px-1">
+        <span style="font-size:.72rem;color:#198754"><i class="bi bi-check-circle-fill me-1"></i><strong>Acceptable</strong> &lt;75%</span>
+        <span class="text-muted" style="font-size:.72rem">·</span>
+        <span style="font-size:.72rem;color:#997404"><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Highly Similar</strong> 75–89%</span>
+        <span class="text-muted" style="font-size:.72rem">·</span>
+        <span style="font-size:.72rem;color:#dc3545"><i class="bi bi-x-circle-fill me-1"></i><strong>Duplicate</strong> 90–100%</span>
+      </div>
+
+      <!-- Taken Topics Explorer -->
+      <div class="card border-0 shadow-sm rounded-3 mt-3">
+        <div class="card-header bg-white border-bottom py-2 px-3 d-flex align-items-center justify-content-between"
+             role="button" data-bs-toggle="collapse" data-bs-target="#takenTopicsBody" aria-expanded="false">
+          <span style="font-size:.82rem;" class="fw-semibold text-dark">
+            <i class="bi bi-diagram-3-fill text-primary me-1"></i>Taken Topics
+            <span id="takenTopicsCount" class="badge bg-primary bg-opacity-10 text-primary ms-1" style="font-size:.65rem;"></span>
+          </span>
+          <i class="bi bi-chevron-down text-muted" style="font-size:.7rem;"></i>
         </div>
-        <div class="col-md-4">
-          <div class="card border-0 bg-warning bg-opacity-10 text-center p-3 rounded-3">
-            <i class="bi bi-exclamation-triangle-fill text-warning fs-3 mb-2"></i>
-            <div class="fw-semibold text-warning">⚠️ Highly Similar</div>
-            <small class="text-muted">Similarity 70%–89%</small>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card border-0 bg-danger bg-opacity-10 text-center p-3 rounded-3">
-            <i class="bi bi-x-circle-fill text-danger fs-3 mb-2"></i>
-            <div class="fw-semibold text-danger">❌ Duplicate</div>
-            <small class="text-muted">Similarity 90%–100%</small>
+        <div class="collapse" id="takenTopicsBody">
+          <div class="card-body p-3" id="takenTopicsContent">
+            <div class="text-center py-2">
+              <span class="spinner-border spinner-border-sm text-muted"></span>
+              <span class="text-muted small ms-1">Loading topics...</span>
+            </div>
           </div>
         </div>
       </div>
 
-    </div>
-  </div>
-</div>
+      <!-- Rejection Patterns -->
+      <div class="card border-0 shadow-sm rounded-3 mt-2">
+        <div class="card-header bg-white border-bottom py-2 px-3 d-flex align-items-center justify-content-between"
+             role="button" data-bs-toggle="collapse" data-bs-target="#rejPatternsBody" aria-expanded="false">
+          <span style="font-size:.82rem;" class="fw-semibold text-dark">
+            <i class="bi bi-exclamation-diamond-fill text-danger me-1"></i>Rejection Patterns
+            <span id="rejPatternsCount" class="badge bg-danger bg-opacity-10 text-danger ms-1" style="font-size:.65rem;"></span>
+          </span>
+          <i class="bi bi-chevron-down text-muted" style="font-size:.7rem;"></i>
+        </div>
+        <div class="collapse" id="rejPatternsBody">
+          <div class="card-body p-3" id="rejPatternsContent">
+            <div class="text-center py-2">
+              <span class="spinner-border spinner-border-sm text-muted"></span>
+              <span class="text-muted small ms-1">Loading patterns...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+{% if user and user.role == 'student' %}
+    </div><!-- /right col -->
+  </div><!-- /row g-3 -->
+</div><!-- /container-fluid -->
+{% else %}
+    </div><!-- /col-lg-8 -->
+  </div><!-- /row -->
+</div><!-- /container -->
+{% endif %}
 
 <!-- Recent Checks Panel -->
 {% if recent_checks %}
+{% if user and user.role == 'student' %}
+<div class="container-fluid px-4 pb-4">
+  <div class="row">
+    <div class="col-12">
+{% else %}
 <div class="container pb-4">
   <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
+{% endif %}
       <div class="card shadow-sm border-0 rounded-3">
         <div class="card-header bg-secondary bg-opacity-10 rounded-top-3 py-3 px-4 d-flex justify-content-between align-items-center">
           <h6 class="mb-0 fw-semibold text-secondary">
@@ -511,7 +561,7 @@
                     {% endif %}
                   </td>
                   <td>
-                    <span class="text-muted small">{{ (c.top_score * 100) | round(1) }}%</span>
+                    <span class="text-muted small">{{ c.top_score | round(1) }}%</span>
                   </td>
                   <td class="pe-3 text-muted small">{{ c.checked_at[:10] }}</td>
                 </tr>
@@ -529,12 +579,15 @@
 <!-- Footer -->
 <footer class="footer-bar text-center py-3 mt-auto">
   <small class="text-muted">
-    ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask
+    ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask
   </small>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+  const CSRF_TOKEN = '{{ csrf_token() }}';
+  const USER_DEPT_ID = '{{ user.department_id or "" }}';
+
   // initialise idx-progress-fill bars
   document.querySelectorAll('.idx-progress-fill[data-fill]').forEach(function (el) {
     el.style.setProperty('--idx-fill-w', el.dataset.fill + '%');
@@ -561,6 +614,221 @@
         });
       });
   }
+
+  // ═════════════════════════════════════════════════════════════════
+  // FEATURE 1: Live Similarity Meter (debounced 500ms)
+  // ═════════════════════════════════════════════════════════════════
+  let _meterTimer = null;
+  let _meterAbort = null;
+  const titleInput  = document.getElementById('title');
+  const liveMeter   = document.getElementById('liveMeter');
+  const meterBar    = document.getElementById('liveMeterBar');
+  const meterPct    = document.getElementById('liveMeterPct');
+  const meterInfo   = document.getElementById('liveMeterInfo');
+  const meterSpin   = document.getElementById('liveMeterSpinner');
+  const wordPanel   = document.getElementById('wordMatchPanel');
+  const wordContent = document.getElementById('wordMatchContent');
+
+  function meterColor(pct) {
+    if (pct >= 90) return '#dc3545';
+    if (pct >= 75) return '#ffc107';
+    if (pct >= 55) return '#fd7e14';
+    if (pct >= 35) return '#20c997';
+    return '#198754';
+  }
+
+  function meterLabel(pct) {
+    if (pct >= 90) return 'Duplicate — change your title significantly';
+    if (pct >= 75) return 'Highly Similar — revision recommended';
+    if (pct >= 55) return 'Moderate overlap — consider differentiating';
+    if (pct >= 35) return 'Some overlap — generally acceptable';
+    return 'Looks unique!';
+  }
+
+  titleInput.addEventListener('input', function () {
+    clearTimeout(_meterTimer);
+    if (_meterAbort) { _meterAbort.abort(); _meterAbort = null; }
+    const val = this.value.trim();
+    if (val.length < 5) {
+      liveMeter.style.display = 'none';
+      return;
+    }
+    liveMeter.style.display = 'block';
+    meterSpin.classList.remove('d-none');
+    _meterTimer = setTimeout(() => _fetchQuickSim(val), 600);
+  });
+
+  function _fetchQuickSim(title) {
+    _meterAbort = new AbortController();
+    fetch('/api/quick-similarity', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      body: JSON.stringify({title: title, department_id: USER_DEPT_ID}),
+      signal: _meterAbort.signal
+    })
+    .then(r => r.json())
+    .then(data => {
+      meterSpin.classList.add('d-none');
+      const pct = data.score || 0;
+      const col = meterColor(pct);
+      meterBar.style.width = pct + '%';
+      meterBar.style.backgroundColor = col;
+      meterPct.textContent = pct + '%';
+      meterPct.style.color = col;
+
+      let info = meterLabel(pct);
+      if (data.count_similar > 0) {
+        info += ' · <strong>' + data.count_similar + '</strong> similar title' + (data.count_similar > 1 ? 's' : '') + ' found';
+      }
+      if (data.top_match && pct >= 30) {
+        info += '<br><span style="color:#495057"><i class="bi bi-arrow-return-right me-1"></i>Closest: "' +
+          _escHtml(data.top_match.length > 80 ? data.top_match.slice(0,77)+'…' : data.top_match) + '"</span>';
+      }
+      meterInfo.innerHTML = info;
+
+      // Fetch word-level matches for titles >= 30%
+      if (pct >= 35) {
+        _fetchWordMatches(title);
+      } else {
+        wordPanel.style.display = 'none';
+      }
+    })
+    .catch(() => { meterSpin.classList.add('d-none'); });
+  }
+
+  // ═════════════════════════════════════════════════════════════════
+  // FEATURE 2: Word-Level Match Highlighting
+  // ═════════════════════════════════════════════════════════════════
+  function _fetchWordMatches(title) {
+    fetch('/api/word-matches', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN},
+      body: JSON.stringify({title: title, department_id: USER_DEPT_ID})
+    })
+    .then(r => r.json())
+    .then(matches => {
+      if (!matches || !matches.length) { wordPanel.style.display = 'none'; return; }
+      wordPanel.style.display = 'block';
+      let html = '';
+      const allMatchingWords = new Set();
+      matches.forEach(m => {
+        if (m.score < 30 || !m.matching_words.length) return;
+        const col = m.score >= 90 ? 'danger' : (m.score >= 75 ? 'warning' : 'success');
+        html += '<div class="rounded-2 px-2 py-1 mb-1 border-start border-3 border-' + col + '" style="font-size:.72rem;background:rgba(0,0,0,.02);">';
+        html += '<div class="d-flex justify-content-between">';
+        html += '<span class="text-dark text-truncate" style="max-width:280px;" title="' + _escAttr(m.title) + '">' + _escHtml(m.title) + '</span>';
+        html += '<span class="badge bg-' + col + (col==='warning'?' text-dark':'') + '" style="font-size:.6rem;">' + m.score + '%</span>';
+        html += '</div>';
+        html += '<div class="mt-1">';
+        m.matching_words.forEach(w => {
+          allMatchingWords.add(w.toLowerCase());
+          html += '<span class="badge bg-warning bg-opacity-25 text-dark me-1" style="font-size:.6rem;">' + _escHtml(w) + '</span>';
+        });
+        html += '</div></div>';
+      });
+      wordContent.innerHTML = html || '<span class="text-muted" style="font-size:.72rem;">No strong word matches found.</span>';
+
+      // Highlight matching words in the title input visually (via a shadow overlay)
+      _highlightTitleWords(allMatchingWords);
+    })
+    .catch(() => {});
+  }
+
+  function _highlightTitleWords(matchSet) {
+    // Add a subtle underline hint on the title input when words match
+    if (matchSet.size > 0) {
+      titleInput.style.borderColor = '#ffc107';
+      titleInput.style.boxShadow = '0 0 0 0.15rem rgba(255,193,7,.25)';
+    } else {
+      titleInput.style.borderColor = '';
+      titleInput.style.boxShadow = '';
+    }
+  }
+
+  // ═════════════════════════════════════════════════════════════════
+  // FEATURE 3: Taken Topics Explorer (loaded on page init)
+  // ═════════════════════════════════════════════════════════════════
+  let _topicsLoaded = false;
+  document.getElementById('takenTopicsBody')?.addEventListener('show.bs.collapse', function () {
+    if (_topicsLoaded) return;
+    _topicsLoaded = true;
+    fetch('/api/taken-topics?dept_id=' + USER_DEPT_ID, {
+      headers: {'X-CSRFToken': CSRF_TOKEN}
+    })
+    .then(r => r.json())
+    .then(data => {
+      const el = document.getElementById('takenTopicsContent');
+      const countBadge = document.getElementById('takenTopicsCount');
+      if (!data.clusters || !data.clusters.length) {
+        el.innerHTML = '<p class="text-muted small mb-0 text-center py-2"><i class="bi bi-check-circle me-1"></i>No saturated topics found — the field is open!</p>';
+        return;
+      }
+      countBadge.textContent = data.clusters.length + ' topics';
+      let html = '<div class="d-flex flex-wrap gap-1">';
+      data.clusters.forEach(c => {
+        const heat = c.count >= 5 ? 'danger' : (c.count >= 3 ? 'warning' : 'info');
+        html += '<span class="badge bg-' + heat + ' bg-opacity-10 text-' + heat;
+        if (heat === 'warning') html += '-emphasis';
+        html += ' border border-' + heat + ' border-opacity-25" style="font-size:.68rem;cursor:help;" ';
+        html += 'title="' + c.count + ' title' + (c.count>1?'s':'') + ': ' + _escAttr(c.titles.join('; ')) + '">';
+        html += _escHtml(c.topic) + ' <strong>×' + c.count + '</strong></span>';
+      });
+      html += '</div>';
+      html += '<p class="text-muted mt-2 mb-0" style="font-size:.65rem;"><i class="bi bi-info-circle me-1"></i>Hover on a topic to see matching titles. Avoid saturated areas (×3+) for a more unique proposal.</p>';
+      el.innerHTML = html;
+    })
+    .catch(() => {
+      document.getElementById('takenTopicsContent').innerHTML = '<p class="text-muted small mb-0">Could not load topics.</p>';
+    });
+  });
+
+  // ═════════════════════════════════════════════════════════════════
+  // FEATURE 5: Rejection Patterns (loaded on expand)
+  // ═════════════════════════════════════════════════════════════════
+  let _rejLoaded = false;
+  document.getElementById('rejPatternsBody')?.addEventListener('show.bs.collapse', function () {
+    if (_rejLoaded) return;
+    _rejLoaded = true;
+    fetch('/api/rejection-patterns', {
+      headers: {'X-CSRFToken': CSRF_TOKEN}
+    })
+    .then(r => r.json())
+    .then(data => {
+      const el = document.getElementById('rejPatternsContent');
+      const countBadge = document.getElementById('rejPatternsCount');
+      if (!data.patterns || !data.patterns.length) {
+        el.innerHTML = '<p class="text-muted small mb-0 text-center py-2"><i class="bi bi-check-circle me-1 text-success"></i>No recurring rejection patterns found.</p>';
+        return;
+      }
+      countBadge.textContent = data.patterns.length + ' patterns';
+      let html = '<div class="d-flex flex-column gap-2">';
+      data.patterns.forEach(p => {
+        html += '<div class="rounded-2 border border-danger border-opacity-15 px-3 py-2" style="background:rgba(220,53,69,.03);">';
+        html += '<div class="d-flex justify-content-between align-items-center mb-1">';
+        html += '<span class="fw-semibold text-dark" style="font-size:.78rem;"><i class="bi bi-x-circle-fill text-danger me-1"></i>' + _escHtml(p.topic) + '</span>';
+        html += '<span class="badge bg-danger" style="font-size:.6rem;">' + p.count + ' rejected</span>';
+        html += '</div>';
+        html += '<div style="font-size:.68rem;color:#6c757d;">';
+        p.entries.slice(0,3).forEach(e => {
+          html += '<div class="text-truncate" style="max-width:100%;" title="' + _escAttr(e.title) + '"><i class="bi bi-dot"></i>' + _escHtml(e.title) + '</div>';
+          if (e.comments) {
+            html += '<div class="ms-3 fst-italic text-danger" style="font-size:.63rem;">"' + _escHtml(e.comments.slice(0,80)) + '"</div>';
+          }
+        });
+        html += '</div></div>';
+      });
+      html += '</div>';
+      html += '<p class="text-muted mt-2 mb-0" style="font-size:.65rem;"><i class="bi bi-shield-exclamation me-1"></i>These topics were frequently rejected by panelists. Avoid them or provide strong differentiation.</p>';
+      el.innerHTML = html;
+    })
+    .catch(() => {
+      document.getElementById('rejPatternsContent').innerHTML = '<p class="text-muted small mb-0">Could not load patterns.</p>';
+    });
+  });
+
+  // ── Utility ──
+  function _escHtml(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+  function _escAttr(s) { return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 </script>
 </body>
 </html>

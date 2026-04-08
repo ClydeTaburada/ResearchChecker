@@ -318,15 +318,71 @@ def init_db():
         )
         row = cur.fetchone()
         cs_prog_id = row[0] if row else None
+        cur.execute(
+            "SELECT id FROM programs WHERE name LIKE '%Information Technology%' AND department_id=?",
+            (cict_id,),
+        )
+        row = cur.fetchone()
+        it_prog_id = row[0] if row else None
 
         default_users = [
-            ("admin",     generate_password_hash("admin123"),    "admin",    None,    None),
-            ("panelist1", generate_password_hash("panelist123"), "panelist", cict_id, cs_prog_id),
-            ("student1",  generate_password_hash("student123"),  "student",  cict_id, cs_prog_id),
+            ("admin",        generate_password_hash("admin123"),       "dept_admin",   cict_id, None),
+            ("coordinator1", generate_password_hash("coord123"),       "coordinator",  cict_id, None),
+            ("panelist1",    generate_password_hash("panelist123"),    "panelist",     cict_id, cs_prog_id),
+            ("panelist2",    generate_password_hash("panelist123"),    "panelist",     cict_id, it_prog_id),
+            ("student1",     generate_password_hash("student123"),     "student",      cict_id, cs_prog_id),
+            ("student2",     generate_password_hash("student123"),     "student",      cict_id, it_prog_id),
         ]
         cur.executemany(
             "INSERT INTO users (username, password, role, department_id, program_id) VALUES (?,?,?,?,?)",
             default_users,
+        )
+        conn.commit()
+
+        # ── Set up student groups with proper metadata ────────────────
+        import json as _json
+        cur.execute("SELECT id FROM users WHERE username='student1'")
+        s1_id = cur.fetchone()[0]
+        cur.execute("SELECT id FROM users WHERE username='student2'")
+        s2_id = cur.fetchone()[0]
+
+        cur.execute(
+            "UPDATE users SET group_name=?, team_leader=?, members=?, adviser=? WHERE id=?",
+            ("Group Alpha", "Juan Dela Cruz",
+             _json.dumps(["Juan Dela Cruz", "Maria Santos", "Pedro Reyes"]),
+             "Dr. Ana Lim", s1_id),
+        )
+        cur.execute(
+            "UPDATE users SET group_name=?, team_leader=?, members=?, adviser=? WHERE id=?",
+            ("Group Bravo", "Jose Rizal",
+             _json.dumps(["Jose Rizal", "Andres Bonifacio", "Emilio Aguinaldo"]),
+             "Dr. Ramon Cruz", s2_id),
+        )
+        conn.commit()
+
+        # ── Assign panelists to student groups ────────────────────────
+        cur.execute("SELECT id FROM users WHERE username='panelist1'")
+        p1_id = cur.fetchone()[0]
+        cur.execute("SELECT id FROM users WHERE username='panelist2'")
+        p2_id = cur.fetchone()[0]
+
+        # panelist1 is chairman for Group Alpha, member for Group Bravo
+        # panelist2 is chairman for Group Bravo, member for Group Alpha
+        cur.execute(
+            "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,?)",
+            (s1_id, p1_id, "chairman"),
+        )
+        cur.execute(
+            "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,?)",
+            (s1_id, p2_id, "member"),
+        )
+        cur.execute(
+            "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,?)",
+            (s2_id, p2_id, "chairman"),
+        )
+        cur.execute(
+            "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,?)",
+            (s2_id, p1_id, "member"),
         )
         conn.commit()
 

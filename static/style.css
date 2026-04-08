@@ -3,19 +3,19 @@
    AI-Driven NLP Similarity Detection System
    ============================================================ */
 
-/* Bootstrap Primary Color Override – #2257A1 */
+/* Bootstrap Primary Color Override – #0d6efd */
 :root {
-  --bs-primary:            #2257A1;
-  --bs-primary-rgb:        34, 87, 161;
-  --bs-primary-bg-subtle:  #d6e4f7;
-  --bs-link-color:         #2257A1;
-  --bs-link-color-rgb:     34, 87, 161;
-  --bs-link-hover-color:   #1a4280;
+  --bs-primary:            #0d6efd;
+  --bs-primary-rgb:        13, 110, 253;
+  --bs-primary-bg-subtle:  #cfe2ff;
+  --bs-link-color:         #0d6efd;
+  --bs-link-color-rgb:     13, 110, 253;
+  --bs-link-hover-color:   #0b5ed7;
 }
 
 /* CSS Variables */
 :root {
-  --rc-primary:     #2257A1;
+  --rc-primary:     #0d6efd;
   --rc-accent:      #FCFB01;
   --rc-danger:      #dc3545;
   --rc-success:     #198754;
@@ -39,7 +39,7 @@ body {
    AUTH PAGE
    ============================================================ */
 .auth-page {
-  background: linear-gradient(135deg, #2257A1 0%, #1a4280 50%, #112d5e 100%);
+  background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 50%, #0a58ca 100%);
 }
 
 .auth-card {
@@ -55,9 +55,9 @@ body {
   justify-content: center;
   width: 64px;
   height: 64px;
-  background: linear-gradient(135deg, #2257A1, #1a4280);
+  background: linear-gradient(135deg, #0d6efd, #0b5ed7);
   border-radius: var(--rc-card-radius);
-  box-shadow: 0 4px 15px rgba(34, 87, 161, 0.4);
+  box-shadow: 0 4px 15px rgba(13, 110, 253, 0.4);
 }
 
 .brand-icon i {
@@ -137,17 +137,15 @@ textarea.form-control {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #2257A1, #1a4280);
-  border: none;
-  box-shadow: 0 2px 8px rgba(34, 87, 161, 0.3);
+  background-color: #0d6efd;
+  border-color: #0d6efd;
   color: #fff;
 }
 
 .btn-primary:hover,
 .btn-primary:focus {
-  background: linear-gradient(135deg, #1a4280, #112d5e);
-  box-shadow: 0 4px 12px rgba(34, 87, 161, 0.4);
-  transform: translateY(-1px);
+  background-color: #0b5ed7;
+  border-color: #0a58ca;
   color: #fff;
 }
 
@@ -175,8 +173,8 @@ textarea.form-control {
 }
 
 .btn-danger {
-  background: linear-gradient(135deg, #dc3545, #b02a37);
-  border: none;
+  background-color: #dc3545;
+  border-color: #dc3545;
 }
 
 .btn-lg {
@@ -242,7 +240,6 @@ textarea.form-control {
    SIMILARITY VERDICT COLORS (Text)
    ============================================================ */
 .text-danger  { color: var(--rc-danger)  !important; }
-.text-warning { color: #d39e00           !important; }
 .text-success { color: var(--rc-success) !important; }
 
 /* ============================================================
@@ -331,16 +328,16 @@ div.dataTables_wrapper {
 
 div.dataTables_wrapper .dataTables_paginate .paginate_button.current,
 div.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
-  background: #2257A1 !important;
-  border-color: #2257A1 !important;
+  background: #0d6efd !important;
+  border-color: #0d6efd !important;
   color: #fff !important;
   border-radius: var(--rc-card-radius);
 }
 
 div.dataTables_wrapper .dataTables_paginate .paginate_button:not(.disabled):not(.current):hover {
-  background: #d6e4f7 !important;
-  border-color: #2257A1 !important;
-  color: #2257A1 !important;
+  background: #cfe2ff !important;
+  border-color: #0d6efd !important;
+  color: #0d6efd !important;
   border-radius: var(--rc-card-radius);
 }
 
@@ -358,9 +355,9 @@ div.dataTables_wrapper .dataTables_filter input {
 }
 
 div.dataTables_wrapper .dataTables_filter input:focus {
-  border-color: #2257A1;
+  border-color: #0d6efd;
   outline: none;
-  box-shadow: 0 0 0 0.2rem rgba(34, 87, 161, 0.18);
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.18);
 }
 
 div.dataTables_wrapper .dataTables_length select {
@@ -445,3 +442,94 @@ div.dataTables_wrapper .dataTables_paginate {
 }
 
 
+
+/* ============================================================
+   SHARED DESIGN SYSTEM — group.html design language
+   ============================================================ */
+
+/* Page Hero — white card with left blue border (like group.html group-hero) */
+.page-hero {
+  background: #fff;
+  color: #212529;
+  border-radius: 1rem;
+  padding: 1.5rem 1.75rem;
+  border-left: 5px solid #0d6efd;
+  box-shadow: 0 2px 12px rgba(0,0,0,.06);
+  margin-bottom: 1.5rem;
+}
+
+/* Stat pills (like group.html stat-pill) */
+.stat-pill {
+  background: #f0f4ff;
+  border: 1px solid #d0dcff;
+  border-radius: .75rem;
+  padding: .55rem 1rem;
+  min-width: 80px;
+  text-align: center;
+}
+.stat-pill .sn { font-size: 1.3rem; font-weight: 700; line-height: 1.1; color: #0d6efd; }
+.stat-pill .sl { font-size: .64rem; color: #6c757d; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Side nav (like group.html side-nav) */
+.side-nav .nav-link {
+  display: flex; align-items: center; gap: .6rem;
+  padding: .6rem 1rem; border-radius: .5rem; color: #495057;
+  font-weight: 500; font-size: .88rem; transition: background .15s, color .15s;
+  text-decoration: none;
+}
+.side-nav .nav-link:hover  { background: #eef2ff; color: #0d6efd; }
+.side-nav .nav-link.active { background: #0d6efd; color: #fff !important; box-shadow: 0 4px 10px rgba(13,110,253,.25); }
+.side-nav .nav-link .bi    { font-size: .95rem; }
+
+/* Detail section (dsec — used inside cards for labelled content blocks) */
+.dsec {
+  background: #f8f9fc;
+  border: 1px solid #e9ecef;
+  border-radius: .65rem;
+  padding: .9rem 1.1rem;
+}
+.dsec-lbl {
+  font-size: .7rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .05em; color: #6c757d; margin-bottom: .4rem;
+  display: flex; align-items: center; gap: .3rem;
+}
+.dsec-empty { color: #ced4da; font-style: italic; font-size: .83rem; }
+
+/* Micro-label (used in results.html, summary cards) */
+.rc-label {
+  font-size: .65rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: #9ca3af; line-height: 1;
+}
+
+/* Deadline card (yellow gradient) */
+.deadline-card { background: linear-gradient(135deg,#fff8e1,#fff3cd); border-left: 4px solid #ffc107 !important; }
+
+/* Card accent bars (status-colored top strip on proposal cards) */
+.pcard-accent         { height: 5px; background: #dee2e6; }
+.pcard.pc-approved .pcard-accent { background: #198754; }
+.pcard.pc-rejected .pcard-accent { background: #dc3545; }
+.pcard.pc-pending  .pcard-accent { background: #ffc107; }
+
+/* Filter button active state */
+.filter-btn.active,
+.hist-filter.active {
+  background: #0d6efd !important;
+  border-color: #0d6efd !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+/* Nav tabs — cleaner look */
+.nav-tabs .nav-link {
+  color: #6c757d;
+  font-weight: 500;
+  font-size: .88rem;
+  border-radius: .5rem .5rem 0 0;
+}
+.nav-tabs .nav-link.active {
+  color: #0d6efd;
+  font-weight: 600;
+  border-bottom-color: transparent;
+}
+.nav-tabs .nav-link:hover:not(.active) { color: #0d6efd; background: #f0f4ff; }

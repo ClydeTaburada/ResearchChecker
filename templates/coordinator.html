@@ -69,20 +69,22 @@
     {% endif %}
   {% endwith %}
 
-  <!-- Page Header -->
-  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <!-- Page Hero -->
+  <div class="page-hero d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-      <h3 class="fw-bold mb-1"><i class="bi bi-person-badge-fill text-info me-2"></i>Coordinator Dashboard</h3>
-      <p class="text-muted mb-0 small">{{ user.department_name or 'Your Department' }}</p>
+      <div class="text-muted small mb-1"><i class="bi bi-person-badge-fill text-primary me-1"></i>Coordinator Dashboard</div>
+      <h4 class="fw-bold mb-1">{{ (user.department_name or 'Dashboard').split(' – ')[0] }}</h4>
+      <p class="text-muted mb-0 small">{{ user.username }}</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <span class="badge bg-info px-3 py-2 rounded-3">
-        <i class="bi bi-people-fill me-1"></i>{{ groups | length }} group(s)
-      </span>
-      <span class="badge bg-warning text-dark px-3 py-2 rounded-3">
-        <i class="bi bi-hourglass-split me-1"></i>
-        {{ research | selectattr('status', 'equalto', 'Pending') | list | length }} pending
-      </span>
+      <div class="stat-pill">
+        <div class="sn">{{ groups | length }}</div>
+        <div class="sl">Groups</div>
+      </div>
+      <div class="stat-pill">
+        <div class="sn" style="color:#ffc107">{{ research | selectattr('status','equalto','Pending') | list | length }}</div>
+        <div class="sl">Pending</div>
+      </div>
     </div>
   </div>
 
@@ -591,7 +593,7 @@
 
 <!-- Footer -->
 <footer class="footer-bar text-center py-3">
-  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
 </footer>
 
 <!-- Assign Panel Modal -->

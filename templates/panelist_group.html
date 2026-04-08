@@ -423,30 +423,48 @@
                       </button>
                       <div class="collapse mt-1" id="pg-breakdown-{{ s.id }}-{{ loop.index }}">
                         <div class="border rounded-2 p-2 bg-white" style="font-size:.72rem;">
+                          {% macro pg_sim_label(v) %}
+                            {% if v >= 90 %}Identical{% elif v >= 80 %}Very Similar{% elif v >= 75 %}Similar{% elif v >= 55 %}Moderate{% elif v >= 40 %}Somewhat Related{% else %}Distinct{% endif %}
+                          {% endmacro %}
                           <div class="d-flex align-items-center gap-1 mb-1">
                             <span class="text-muted" style="width:66px;">Title</span>
                             <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
-                                   style="width:{{ item.title_sim }}%"></div>
+                              <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 75 %}warning{% else %}success{% endif %}"
+                                   data-sim-width="{{ item.title_sim }}"></div>
                             </div>
                             <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.title_sim }}%</span>
+                            <span class="badge bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.title_sim) }}</span>
                           </div>
                           <div class="d-flex align-items-center gap-1 mb-1">
                             <span class="text-muted" style="width:66px;">Objectives</span>
                             <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
-                                   style="width:{{ item.obj_sim }}%"></div>
+                              <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 75 %}warning{% else %}success{% endif %}"
+                                   data-sim-width="{{ item.obj_sim }}"></div>
                             </div>
                             <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.obj_sim }}%</span>
+                            <span class="badge bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.obj_sim) }}</span>
                           </div>
-                          <div class="d-flex align-items-center gap-1">
+                          <div class="d-flex align-items-center gap-1 mb-1">
                             <span class="text-muted" style="width:66px;">Scope</span>
                             <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
-                                   style="width:{{ item.scope_sim }}%"></div>
+                              <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 75 %}warning{% else %}success{% endif %}"
+                                   data-sim-width="{{ item.scope_sim }}"></div>
                             </div>
                             <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.scope_sim }}%</span>
+                            <span class="badge bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.scope_sim) }}</span>
                           </div>
+                          {% if item.objectives %}
+                          <div class="mt-2 pt-1 border-top">
+                            <div class="text-muted mb-1" style="font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;">Their Objectives</div>
+                            <small class="text-secondary"><i class="bi bi-list-check me-1"></i>{{ item.objectives[:180] }}{% if item.objectives|length > 180 %}…{% endif %}</small>
+                          </div>
+                          {% endif %}
+                          {% if item.scope %}
+                          <div class="mt-1 pt-1 border-top">
+                            <div class="text-muted mb-1" style="font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;">Their Scope</div>
+                            <small class="text-secondary"><i class="bi bi-bounding-box me-1"></i>{{ item.scope[:180] }}{% if item.scope|length > 180 %}…{% endif %}</small>
+                          </div>
+                          {% endif %}
                         </div>
                       </div>
                       {% endif %}
@@ -574,7 +592,7 @@
 </style>
 
 <footer class="footer-bar text-center py-3 mt-auto">
-  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by Sentence-BERT &amp; Flask</small>
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
 </footer>
 
 <!-- ==================== DECISION MODAL ==================== -->

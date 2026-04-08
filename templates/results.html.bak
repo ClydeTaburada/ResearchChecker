@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchCheck – Analysis Results</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <style>
+    mark.sim-highlight {
+      background: rgba(255, 193, 7, 0.35);
+      border-radius: 3px;
+      padding: 0 2px;
+      font-weight: inherit;
+    }
+  </style>
+  <script id="page-data" type="application/json">
+    {"proposedTitle": {{ result.query.title | tojson }}}
+  </script>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+    </a>
+    <div class="d-flex align-items-center gap-2 ms-auto">
+      {% if user %}
+        <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
+          {% if user.role == 'admin' %}
+            <i class="bi bi-shield-fill-check text-danger me-1"></i>
+          {% elif user.role == 'dept_admin' %}
+            <i class="bi bi-shield-fill text-warning me-1"></i>
+          {% elif user.role == 'coordinator' %}
+            <i class="bi bi-person-badge-fill text-info me-1"></i>
+          {% elif user.role == 'panelist' %}
+              <i class="bi bi-person-workspace text-primary me-1"></i>
+          {% else %}
+            <i class="bi bi-mortarboard-fill text-success me-1"></i>
+          {% endif %}
+          {{ user.role.title() }} – {{ user.username }}
+        </span>
+        {% if user.role in ('admin', 'dept_admin') %}
+        <a href="{{ url_for('admin') }}" class="btn btn-accent btn-sm fw-semibold">
+          <i class="bi bi-gear-fill me-1"></i>Admin Panel
+        </a>
+        {% elif user.role == 'coordinator' %}
+        <a href="{{ url_for('coordinator_dashboard') }}" class="btn btn-info btn-sm fw-semibold text-white">
+          <i class="bi bi-person-badge-fill me-1"></i>My Dashboard
+        </a>
+        {% elif user.role == 'panelist' %}
+        <a href="{{ url_for('panelist_dashboard') }}" class="btn btn-primary btn-sm fw-semibold text-white">
+          <i class="bi bi-person-workspace me-1"></i>My Dashboard
+        </a>
+        {% endif %}
+        <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-clock-history me-1"></i>History
+        </a>
+        <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-person-circle me-1"></i>Profile
+        </a>
+        <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+          <i class="bi bi-box-arrow-right me-1"></i>Logout
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Back Button -->
+  <div class="mb-3">
+    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>New Analysis
+    </a>
+  </div>
+
+  <!-- Proposed Research Summary -->
+  <div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
+      <h5 class="mb-0"><i class="bi bi-file-earmark-text-fill me-2"></i>Proposed Research</h5>
+    </div>
+    <div class="card-body p-4">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="text-muted small text-uppercase fw-semibold">Title</label>
+          <p class="mb-0 fs-5 fw-semibold">{{ result.query.title }}</p>
+        </div>
+        {% if result.query.objectives %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Objectives</label>
+          <p class="mb-0 text-secondary">{{ result.query.objectives }}</p>
+        </div>
+        {% endif %}
+        {% if result.query.scope %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Scope</label>
+          <p class="mb-0 text-secondary">{{ result.query.scope }}</p>
+        </div>
+        {% endif %}
+        {% if department %}
+        <div class="col-md-6">
+          <label class="text-muted small text-uppercase fw-semibold">Department Searched</label>
+          <p class="mb-0"><span class="badge bg-primary">{{ department }}</span>
+          {% if program %}<span class="badge bg-info text-dark ms-1">{{ program }}</span>{% endif %}
+          </p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Overall Verdict Banner -->
+  <div class="alert alert-{{ result.overall.color }} rounded-3 shadow-sm py-4 px-4 mb-4 d-flex align-items-center gap-3 overall-verdict">
+    <div class="verdict-icon-lg">{{ result.overall.icon }}</div>
+    <div>
+      <h4 class="mb-1 fw-bold">{{ result.overall.message }}</h4>
+      <p class="mb-0 opacity-75 small">
+        Based on comparison against
+        <strong>{{ result.results | length }}</strong> existing research entries.
+      </p>
+    </div>
+  </div>
+
+  <!-- Rejection Risk -->
+  {% if rejection_risk %}
+  <div class="card border-{{ rejection_risk.color }} border-opacity-50 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-{{ rejection_risk.color }} bg-opacity-10 rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-slash-circle-fill fs-5 text-{{ rejection_risk.color }}"></i>
+      <h6 class="mb-0 fw-semibold text-{{ rejection_risk.color }}">Panel Rejection Risk</h6>
+      <span class="badge bg-{{ rejection_risk.color }} ms-auto {% if rejection_risk.color == 'warning' %}text-dark{% endif %}">
+        {{ rejection_risk.risk_pct }}% &mdash; {{ rejection_risk.label }}
+      </span>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="mb-1 text-secondary">{{ rejection_risk.message }}</p>
+      {% if rejection_risk.top_match %}
+      <div class="mt-2">
+        <small class="text-muted">
+          <i class="bi bi-file-x-fill text-danger me-1"></i>
+          Most similar rejected title: <em>"{{ rejection_risk.top_match }}"</em>
+        </small>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Title Revision Recommendations -->
+  {% if result.title_recommendations %}
+  <div class="card border-warning border-opacity-50 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-warning bg-opacity-10 rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
+      <i class="bi bi-pencil-square fs-5 text-warning"></i>
+      <h6 class="mb-0 fw-semibold text-warning">Title Revision Recommendations</h6>
+      <span class="badge bg-warning text-dark ms-auto">{{ result.title_recommendations | length }} suggestions</span>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="text-muted small mb-3">
+        <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
+        Your proposed title shows high similarity with existing research. Here are <strong>5 alternative title suggestions</strong>
+        — ready to use or adapt as your revised title:
+      </p>
+      <ol class="mb-0 ps-3">
+        {% for rec in result.title_recommendations %}
+        <li class="mb-3">
+          <div class="p-3 rounded-3 border border-warning border-opacity-25" style="background: rgba(255,193,7,0.05);">
+            <p class="mb-1 fw-semibold text-dark fst-italic">"{{ rec.title }}"</p>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
+              <p class="mb-0 text-muted small"><i class="bi bi-info-circle me-1 text-warning"></i>{{ rec.reason }}</p>
+              {% if user and user.role == 'student' and sub_count < 3 %}
+              <form method="POST" action="{{ url_for('analyze_route') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="title"       value="{{ rec.title }}">
+                <input type="hidden" name="objectives"  value="{{ proposed_objectives }}">
+                <input type="hidden" name="scope"       value="{{ proposed_scope }}">
+                <input type="hidden" name="department_id" value="{{ dept_id or '' }}">
+                <input type="hidden" name="program_id"  value="{{ prog_id or '' }}">
+                <button type="submit"
+                        class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0"
+                        title="Re-analyze with this title and submit if unique">
+                  <i class="bi bi-arrow-repeat me-1"></i>Use This Title
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Agenda Alignment -->
+  {% if result.agenda_alignment %}
+  <div class="card border-success border-opacity-25 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-success bg-opacity-10 rounded-top-3 py-3 px-4">
+      <h6 class="mb-0 text-success fw-semibold"><i class="bi bi-award-fill me-2"></i>Research Agenda Alignment</h6>
+    </div>
+    <div class="card-body px-4 py-3">
+      <p class="mb-1">{{ result.agenda_alignment.message }}</p>
+      <div class="d-flex flex-wrap gap-1 mt-2">
+        {% for kw in result.agenda_alignment.matched_keywords %}
+          <span class="badge bg-success bg-opacity-75">{{ kw }}</span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Suggestions -->
+  {% if result.suggestions %}
+  <div class="card border-info border-opacity-25 rounded-3 shadow-sm mb-4">
+    <div class="card-header bg-info bg-opacity-10 rounded-top-3 py-3 px-4">
+      <h6 class="mb-0 text-info fw-semibold"><i class="bi bi-lightbulb-fill me-2"></i>Smart Suggestions</h6>
+    </div>
+    <div class="card-body px-4 py-3">
+      <ul class="mb-0">
+        {% for suggestion in result.suggestions %}
+          <li class="text-secondary">{{ suggestion }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Results Count & Filter -->
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h5 class="mb-0 fw-semibold">
+      <i class="bi bi-table me-2 text-primary"></i>Similarity Results
+      <span class="badge bg-primary ms-1">{{ result.results | length }}</span>
+    </h5>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-danger filter-btn active" data-filter="all">All</button>
+      <button class="btn btn-sm btn-outline-danger filter-btn" data-filter="danger">❌ Duplicate</button>
+      <button class="btn btn-sm btn-outline-warning filter-btn" data-filter="warning">⚠️ Similar</button>
+      <button class="btn btn-sm btn-outline-success filter-btn" data-filter="success">✅ Acceptable</button>
+    </div>
+  </div>
+
+  <!-- Results Table -->
+  {% if result.results %}
+  <div class="card border-0 shadow-sm rounded-3 mb-5">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="resultsTable">
+        <thead class="table-dark">
+          <tr>
+            <th width="40">#</th>
+            <th>Research Title</th>
+            <th width="80">Year</th>
+            <th width="120">Department</th>
+            <th width="140">Program</th>
+            <th width="110">Status</th>
+            <th width="140">Similarity</th>
+            <th width="130">Verdict</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in result.results %}
+          <tr class="result-row" data-color="{{ item.color }}">
+            <td class="text-muted">{{ loop.index }}</td>
+            <td>
+              <span class="fw-semibold">{{ item.title }}</span>
+              {% if item.title_sim is not none %}
+              <button class="btn btn-link btn-sm p-0 ms-2 text-muted"
+                      type="button"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#breakdown-{{ loop.index }}"
+                      style="font-size:.72rem; text-decoration:none;">
+                <i class="bi bi-bar-chart-line me-1"></i>Field Breakdown
+              </button>
+              <div class="collapse mt-2" id="breakdown-{{ loop.index }}">
+                <div class="border rounded-2 p-2 bg-light" style="font-size:.74rem;">
+                  {% macro sim_label(v) %}
+                    {% if v >= 90 %}Identical{% elif v >= 80 %}Very Similar{% elif v >= 70 %}Similar{% elif v >= 55 %}Moderate{% elif v >= 40 %}Somewhat Related{% else %}Distinct{% endif %}
+                  {% endmacro %}
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="text-muted" style="width:72px;">Title</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
+                           data-width="{{ item.title_sim }}"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.title_sim }}%</span>
+                    <span class="badge bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 70 %}warning text-dark{% else %}success{% endif %}" style="font-size:.62rem; width:90px;">{{ sim_label(item.title_sim) }}</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="text-muted" style="width:72px;">Objectives</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
+                           data-width="{{ item.obj_sim }}"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.obj_sim }}%</span>
+                    <span class="badge bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 70 %}warning text-dark{% else %}success{% endif %}" style="font-size:.62rem; width:90px;">{{ sim_label(item.obj_sim) }}</span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="text-muted" style="width:72px;">Scope</span>
+                    <div class="progress flex-grow-1" style="height:6px;">
+                      <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
+                           data-width="{{ item.scope_sim }}"></div>
+                    </div>
+                    <span class="fw-semibold text-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning{% else %}success{% endif %}"
+                          style="width:44px; text-align:right;">{{ item.scope_sim }}%</span>
+                    <span class="badge bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 70 %}warning text-dark{% else %}success{% endif %}" style="font-size:.62rem; width:90px;">{{ sim_label(item.scope_sim) }}</span>
+                  </div>
+                  {% if item.objectives %}
+                  <div class="mt-2 pt-2 border-top">
+                    <div class="text-muted mb-1" style="font-size:.68rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em;">Existing Study Objectives</div>
+                    <small class="text-secondary d-block"><i class="bi bi-list-check me-1"></i>{{ item.objectives[:200] }}{% if item.objectives|length > 200 %}…{% endif %}</small>
+                  </div>
+                  {% endif %}
+                  {% if item.scope %}
+                  <div class="mt-2 pt-2 border-top">
+                    <div class="text-muted mb-1" style="font-size:.68rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em;">Existing Study Scope</div>
+                    <small class="text-secondary d-block"><i class="bi bi-bounding-box me-1"></i>{{ item.scope[:200] }}{% if item.scope|length > 200 %}…{% endif %}</small>
+                  </div>
+                  {% endif %}
+                </div>
+              </div>
+              {% endif %}
+              {% if item.objectives %}
+              <div class="mt-1">
+                <small class="text-muted">
+                  <i class="bi bi-list-check me-1"></i>
+                  {{ item.objectives[:100] }}{% if item.objectives|length > 100 %}…{% endif %}
+                </small>
+              </div>
+              {% endif %}
+            </td>
+            <td><span class="badge bg-secondary">{{ item.year }}</span></td>
+            <td><span class="badge bg-primary bg-opacity-75">{{ (item.department_name or '—').split(' – ')[0] }}</span></td>
+            <td><span class="badge bg-info bg-opacity-75 text-dark text-wrap">{{ item.program_name or '—' }}</span></td>
+            <td>
+              {% if item.status == 'Approved' %}
+                <span class="badge bg-success">{{ item.status }}</span>
+              {% else %}
+                <span class="badge bg-danger">{{ item.status }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="progress flex-grow-1" style="height: 8px;">
+                  <div class="progress-bar bg-{{ item.color }}"
+                       role="progressbar"
+                       data-width="{{ item.score }}"
+                       aria-valuenow="{{ item.score }}"
+                       aria-valuemin="0" aria-valuemax="100">
+                  </div>
+                </div>
+                <span class="fw-bold text-{{ item.color }} small">{{ item.score }}%</span>
+              </div>
+              {% if item.interpretation %}
+              <div class="mt-1"><small class="text-muted" style="font-size:0.72rem;">{{ item.interpretation }}</small></div>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge rounded-3
+                {% if item.color == 'danger' %}bg-danger
+                {% elif item.color == 'warning' %}bg-warning text-dark
+                {% else %}bg-success
+                {% endif %} px-3 py-2">
+                {{ item.icon }} {{ item.label }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-inbox fs-1 text-muted"></i>
+    <p class="text-muted mt-3">No research entries found for comparison in this department.</p>
+    {% if user and user.role in ('admin', 'dept_admin') %}
+    <a href="{{ url_for('admin') }}" class="btn btn-primary mt-2">
+      <i class="bi bi-plus-circle me-1"></i>Add Research Entries
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- ── Submit Proposal (student groups only) ─────────────────── -->
+  {% if user and user.role == 'student' %}
+  {% set is_duplicate  = (overall_color == 'danger') %}
+  {% set is_similar    = (overall_color == 'warning') %}
+  {% set is_clean      = (overall_color == 'success') %}
+  <div class="card rounded-3 shadow-sm mb-4
+    {% if sub_count >= 3 or is_duplicate %}border-danger
+    {% elif is_similar %}border-warning
+    {% else %}border-success{% endif %}
+    border-opacity-50">
+    <div class="card-header rounded-top-3 py-3 px-4
+      {% if sub_count >= 3 or is_duplicate %}bg-danger
+      {% elif is_similar %}bg-warning
+      {% else %}bg-success{% endif %}
+      bg-opacity-10 d-flex align-items-center gap-2">
+      <i class="bi
+        {% if sub_count >= 3 or is_duplicate %}bi-slash-circle-fill text-danger
+        {% elif is_similar %}bi-exclamation-triangle-fill text-warning
+        {% else %}bi-send-fill text-success{% endif %} fs-5"></i>
+      <h6 class="mb-0 fw-semibold
+        {% if sub_count >= 3 or is_duplicate %}text-danger
+        {% elif is_similar %}text-warning
+        {% else %}text-success{% endif %}">
+        Submit Research Proposal
+      </h6>
+      <span class="badge ms-auto
+        {% if sub_count >= 3 %}bg-danger
+        {% elif sub_count > 0 %}bg-warning text-dark
+        {% else %}bg-secondary{% endif %}">
+        {{ sub_count }}/3 proposals used
+      </span>
+      <!-- Similarity indicator -->
+      <span class="badge
+        {% if is_duplicate %}bg-danger
+        {% elif is_similar %}bg-warning text-dark
+        {% else %}bg-success{% endif %} ms-1">
+        {{ top_score }}% similarity
+      </span>
+    </div>
+    <div class="card-body px-4 py-3">
+
+      {% if sub_count >= 3 %}
+      <!-- ── LIMIT REACHED ── -->
+        <div class="alert alert-danger rounded-3 mb-0">
+          <i class="bi bi-exclamation-octagon-fill me-2"></i>
+          Your group has reached the <strong>3-proposal limit</strong>. No more submissions are allowed.
+        </div>
+
+      {% elif is_duplicate %}
+      <!-- ── BLOCKED: Duplicate / Highly Similar ≥90% ── -->
+        <div class="alert alert-danger rounded-3 mb-2">
+          <div class="fw-semibold mb-1"><i class="bi bi-slash-circle-fill me-2"></i>Submission Blocked — Duplicate Title</div>
+          <p class="mb-1 small">This title has a <strong>{{ top_score }}% similarity</strong> score with an existing research entry, which exceeds the 90% duplicate threshold.</p>
+          <p class="mb-0 small">You must <strong>significantly revise</strong> your title, objectives, and scope before submitting. Use the suggestions above as a starting point.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center mt-2">
+          <a href="{{ url_for('index') }}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Go Back &amp; Revise
+          </a>
+        </div>
+
+      {% elif is_similar %}
+      <!-- ── WARNING: Moderate Similarity 70–89% — require revision notes ── -->
+        <div class="alert alert-warning rounded-3 mb-3">
+          <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-2"></i>Moderate Similarity Detected — Revision Required</div>
+          <p class="mb-1 small">This title has a <strong>{{ top_score }}% similarity</strong> score. You may still submit, but you must explain how your study differs from existing research.</p>
+          <p class="mb-0 small">Your revision notes will be attached to the proposal for your coordinator and panel to review.</p>
+        </div>
+        <form method="POST" action="{{ url_for('submit_proposal') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="title"      value="{{ proposed_title }}">
+          <input type="hidden" name="objectives" value="{{ proposed_objectives }}">
+          <input type="hidden" name="scope"      value="{{ proposed_scope }}">
+          <input type="hidden" name="year"       value="{{ year_now }}">
+          <input type="hidden" name="dept_id"    value="{{ dept_id or '' }}">
+          <input type="hidden" name="prog_id"    value="{{ prog_id or '' }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">
+              <i class="bi bi-pencil-square me-1 text-warning"></i>
+              Revision / Differentiation Notes <span class="text-danger">*</span>
+            </label>
+            <textarea name="revision_notes" class="form-control" rows="4" required
+              placeholder="Explain how your study differs from existing research. Describe unique aspects of your methodology, scope, target users, or technology stack..."></textarea>
+            <div class="form-text">Required. These notes will be visible to your coordinator and panel.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <button type="submit" class="btn btn-warning fw-semibold text-dark"
+                    onclick="return confirm('Save this as a draft? You can submit for review after saving all 3 proposals.')">
+              <i class="bi bi-floppy me-2"></i>Save as Draft (with notes)
+              <span class="badge bg-dark text-warning ms-2">{{ sub_count + 1 }}/3</span>
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+              <i class="bi bi-arrow-left me-1"></i>Revise Title Instead
+            </a>
+          </div>
+        </form>
+
+      {% else %}
+      <!-- ── CLEAN: Unique / Acceptable ── -->
+        <p class="text-muted small mb-3">
+          <i class="bi bi-check-circle-fill me-1 text-success"></i>
+          Your proposed title passed the similarity check (<strong>{{ top_score }}%</strong> — below 70% threshold).
+          Save it as a draft; once you have all 3, you can submit them all for panel review.
+        </p>
+        <form method="POST" action="{{ url_for('submit_proposal') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="title"      value="{{ proposed_title }}">
+          <input type="hidden" name="objectives" value="{{ proposed_objectives }}">
+          <input type="hidden" name="scope"      value="{{ proposed_scope }}">
+          <input type="hidden" name="year"       value="{{ year_now }}">
+          <input type="hidden" name="dept_id"    value="{{ dept_id or '' }}">
+          <input type="hidden" name="prog_id"    value="{{ prog_id or '' }}">
+          <button type="submit" class="btn btn-success fw-semibold"
+                  onclick="return confirm('Save this as a draft? You can submit for review after saving all 3 proposals.')">
+            <i class="bi bi-floppy me-2"></i>Save as Draft
+            <span class="badge bg-white text-success ms-2">{{ sub_count + 1 }}/3</span>
+          </button>
+        </form>
+      {% endif %}
+
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3">
+  <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script>
+  // Set progress bar widths
+  document.querySelectorAll('.progress-bar[data-width]').forEach(bar => {
+    bar.style.width = bar.dataset.width + '%';
+  });
+
+  let activeFilter = 'all';
+  let table;
+
+  // Custom DataTables filter by verdict color
+  $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+    if (activeFilter === 'all') return true;
+    if (!table) return true;
+    const row = table.row(dataIndex).node();
+    return row ? row.dataset.color === activeFilter : true;
+  });
+
+  $(document).ready(function () {
+    table = $('#resultsTable').DataTable({
+      pageLength: 15,
+      order: [],
+      columnDefs: [{ orderable: false, targets: [0, 6, 7] }],
+      language: {
+        search:            'Search:',
+        searchPlaceholder: 'Filter results…',
+        info:              'Showing _START_–_END_ of _TOTAL_ results',
+        paginate: { previous: '‹', next: '›' },
+      },
+      drawCallback: function() { applyHighlights(); },
+    });
+
+    // Filter buttons
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        activeFilter = this.dataset.filter;
+        table.draw();
+      });
+    });
+
+    // Run highlight on initial load
+    applyHighlights();
+  });
+
+  // ── Highlight overlapping words/phrases between proposed title and results ──
+  const PROPOSED_TITLE = JSON.parse(document.getElementById('page-data').textContent).proposedTitle;
+  const STOP = new Set([
+    'a','an','the','and','or','of','in','on','for','to','with',
+    'using','based','its','this','are','is','be','as','by','from',
+    'that','which','have','their','system','study','research'
+  ]);
+
+  function buildHighlightPattern(text) {
+    const rawWords = text.toLowerCase().split(/\s+/);
+    const keywords = [...new Set(
+      rawWords.filter(w => w.replace(/\W/g,'').length > 3 && !STOP.has(w.replace(/\W/g,'')))
+               .map(w => w.replace(/\W/g,''))
+    )];
+    // Also build bigrams
+    const bigrams = [];
+    for (let i = 0; i < rawWords.length - 1; i++) {
+      const a = rawWords[i].replace(/\W/g,''), b = rawWords[i+1].replace(/\W/g,'');
+      if (a.length > 2 && b.length > 2 && (!STOP.has(a) || !STOP.has(b)))
+        bigrams.push(rawWords[i] + ' ' + rawWords[i+1]);
+    }
+    // Bigrams first (longer match priority), then single words
+    const all = [...bigrams, ...keywords];
+    if (!all.length) return null;
+    return new RegExp(
+      '(' + all.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')',
+      'gi'
+    );
+  }
+
+  const highlightPattern = buildHighlightPattern(PROPOSED_TITLE);
+
+  function applyHighlights() {
+    if (!highlightPattern) return;
+    document.querySelectorAll('#resultsTable tbody tr td:nth-child(2) .fw-semibold').forEach(el => {
+      const plain = el.textContent;
+      el.innerHTML = plain.replace(highlightPattern,
+        '<mark class="sim-highlight">$1</mark>');
+    });
+  }
+</script>
+</body>
+</html>

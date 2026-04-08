@@ -38,10 +38,17 @@
     {% endfor %}{% endif %}
   {% endwith %}
 
-  <div class="d-flex align-items-center mb-4 gap-3">
+  <div class="page-hero d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-      <h3 class="fw-bold mb-1"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Analytics Dashboard</h3>
+      <div class="text-muted small mb-1"><i class="bi bi-bar-chart-fill text-primary me-1"></i>Analytics</div>
+      <h4 class="fw-bold mb-1">Research Analytics Dashboard</h4>
       <p class="text-muted mb-0 small">{{ user.department_name or 'All Departments' }}</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <div class="stat-pill"><div class="sn">{{ summary.total }}</div><div class="sl">Total</div></div>
+      <div class="stat-pill"><div class="sn" style="color:#198754">{{ summary.approved }}</div><div class="sl">Approved</div></div>
+      <div class="stat-pill"><div class="sn" style="color:#dc3545">{{ summary.rejected }}</div><div class="sl">Rejected</div></div>
+      <div class="stat-pill"><div class="sn" style="color:#ffc107">{{ summary.pending }}</div><div class="sl">Pending</div></div>
     </div>
   </div>
 

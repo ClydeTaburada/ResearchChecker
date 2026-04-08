@@ -99,7 +99,7 @@ from database.db import (
     # re-submission
     resubmit_proposal,
 )
-from model.similarity import analyze, compute_rejection_risk
+from model.similarity import analyze, compute_rejection_risk, quick_title_similarity, get_word_matches
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 from database.db import get_rejected_research
@@ -571,7 +571,7 @@ def analyze_route():
         flash("Research Objectives are required for analysis.", "danger")
         return redirect(url_for("index"))
     if not proposed_scope:
-        flash("Scope and Limitations are required for analysis.", "danger")
+        flash("Scope is required for analysis.", "danger")
         return redirect(url_for("index"))
 
     # Determine department/program for search
@@ -639,7 +639,7 @@ def analyze_route():
         prog_id=prog_id,
         year_now=2026,
         rejection_risk=rejection_risk,
-        top_score=round(top_score * 100, 1),
+        top_score=round(top_score, 1),
         overall_color=result["overall"]["color"],
     )
 
@@ -1068,6 +1068,171 @@ def api_analyze():
 
 
 # ------------------------------------------------------------------ #
+# API: Quick title-only similarity (for live meter)
+# ------------------------------------------------------------------ #
+
+@app.route("/api/quick-similarity", methods=["POST"])
+@limiter.limit("30 per minute")
+def api_quick_similarity():
+    guard = require_login()
+    if guard:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    data = request.get_json(force=True)
+    title = (data.get("title") or "").strip()
+    if not title or len(title) < 3:
+        return jsonify({"score": 0, "top_match": "", "color": "success", "count_similar": 0})
+
+    user = current_user()
+    if user["role"] == "admin":
+        dept_id = data.get("department_id")
+    else:
+        dept_id = user.get("department_id")
+
+    entries = get_all_research(dept_id=int(dept_id) if dept_id else None)
+    result = quick_title_similarity(title, entries)
+    return jsonify(result)
+
+
+# ------------------------------------------------------------------ #
+# API: Word-level match details
+# ------------------------------------------------------------------ #
+
+@app.route("/api/word-matches", methods=["POST"])
+@limiter.limit("20 per minute")
+def api_word_matches():
+    guard = require_login()
+    if guard:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    data = request.get_json(force=True)
+    title = (data.get("title") or "").strip()
+    if not title:
+        return jsonify([])
+
+    user = current_user()
+    if user["role"] == "admin":
+        dept_id = data.get("department_id")
+    else:
+        dept_id = user.get("department_id")
+
+    entries = get_all_research(dept_id=int(dept_id) if dept_id else None)
+    matches = get_word_matches(title, entries, top_n=5)
+    return jsonify(matches)
+
+
+# ------------------------------------------------------------------ #
+# API: Taken Topics (topic clusters in a department)
+# ------------------------------------------------------------------ #
+
+@app.route("/api/taken-topics")
+def api_taken_topics():
+    guard = require_login()
+    if guard:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    user = current_user()
+    dept_id_str = request.args.get("dept_id", "")
+    if user["role"] == "admin" and dept_id_str:
+        dept_id = int(dept_id_str)
+    else:
+        dept_id = user.get("department_id")
+
+    entries = get_all_research(dept_id=int(dept_id) if dept_id else None)
+    if not entries:
+        return jsonify({"clusters": [], "total": 0})
+
+    stop = {
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+        "with", "using", "based", "its", "this", "are", "is", "be", "as",
+        "by", "from", "that", "which", "system", "study", "research",
+        "analysis", "development", "implementation", "design", "approach",
+    }
+
+    from collections import Counter
+    bigram_counter = Counter()
+    bigram_titles = {}
+
+    for e in entries:
+        title = (e.get("title") or "").lower()
+        words = [w.strip(".,;:!?()\"'") for w in title.split()]
+        words = [w for w in words if w and w not in stop and len(w) > 2]
+        seen = set()
+        for i in range(len(words) - 1):
+            bg = f"{words[i]} {words[i+1]}"
+            if bg not in seen:
+                seen.add(bg)
+                bigram_counter[bg] += 1
+                if bg not in bigram_titles:
+                    bigram_titles[bg] = []
+                bigram_titles[bg].append(e.get("title", ""))
+
+    clusters = []
+    for bg, count in bigram_counter.most_common(30):
+        if count >= 2:
+            clusters.append({
+                "topic": bg.title(),
+                "count": count,
+                "titles": bigram_titles[bg][:5],
+            })
+
+    return jsonify({"clusters": clusters, "total": len(entries)})
+
+
+# ------------------------------------------------------------------ #
+# API: Rejection patterns (for proactive warnings)
+# ------------------------------------------------------------------ #
+
+@app.route("/api/rejection-patterns")
+def api_rejection_patterns():
+    guard = require_login()
+    if guard:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    user = current_user()
+    dept_id = user.get("department_id")
+    rejected = get_rejected_research(dept_id)
+    if not rejected:
+        return jsonify({"patterns": [], "total": 0})
+
+    stop = {
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+        "with", "using", "based", "its", "this", "are", "is", "be", "as",
+        "by", "from", "that", "which", "system", "study", "research",
+        "analysis", "development", "implementation", "design", "approach",
+    }
+
+    from collections import Counter
+    topic_counter = Counter()
+    topic_titles = {}
+
+    for e in rejected:
+        title = (e.get("title") or "").lower()
+        words = [w.strip(".,;:!?()\"'") for w in title.split()]
+        words = [w for w in words if w and w not in stop and len(w) > 2]
+        for i in range(len(words) - 1):
+            bg = f"{words[i]} {words[i+1]}"
+            topic_counter[bg] += 1
+            if bg not in topic_titles:
+                topic_titles[bg] = []
+            topic_titles[bg].append({
+                "title": e.get("title", ""),
+                "comments": e.get("comments", ""),
+            })
+
+    patterns = []
+    for bg, count in topic_counter.most_common(15):
+        if count >= 2:
+            patterns.append({
+                "topic": bg.title(),
+                "count": count,
+                "entries": topic_titles[bg][:5],
+            })
+
+    return jsonify({"patterns": patterns, "total": len(rejected)})
+
+
+# ------------------------------------------------------------------ #
 # Coordinator routes
 # ------------------------------------------------------------------ #
 
@@ -1389,7 +1554,7 @@ def submit_proposal():
     from model.similarity import analyze as _analyze
     _result = _analyze(title, objectives, scope, entries)
     _color = _result["overall"]["color"]
-    _top = max((r["score"] for r in _result["results"]), default=0.0) * 100
+    _top = max((r["score"] for r in _result["results"]), default=0.0)
 
     if _color == "danger":
         flash(
