@@ -6,6 +6,8 @@ Supports: departments, programs, research entries, users.
 import sqlite3
 import json
 import os
+import time
+import threading
 from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +20,18 @@ def get_connection():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+# ── Simple TTL cache for hot queries ─────────────────────────────────
+_cache_lock = threading.Lock()
+_research_cache: dict[tuple, tuple[float, list]] = {}   # key → (ts, data)
+_RESEARCH_TTL = 30  # seconds
+
+
+def invalidate_research_cache():
+    """Call after any write to the research table."""
+    with _cache_lock:
+        _research_cache.clear()
 
 
 def init_db():
@@ -551,6 +565,12 @@ def delete_program(prog_id: int):
 # ══════════════════════════════════════════════════════════════════════
 
 def get_all_research(dept_id: int | None = None, prog_id: int | None = None) -> list[dict]:
+    cache_key = (dept_id, prog_id)
+    now = time.monotonic()
+    with _cache_lock:
+        cached = _research_cache.get(cache_key)
+        if cached and now - cached[0] < _RESEARCH_TTL:
+            return cached[1]
     conn = get_connection()
     cur = conn.cursor()
     query = """
@@ -573,6 +593,8 @@ def get_all_research(dept_id: int | None = None, prog_id: int | None = None) -> 
     cur.execute(query, params)
     rows = [dict(r) for r in cur.fetchall()]
     conn.close()
+    with _cache_lock:
+        _research_cache[cache_key] = (now, rows)
     return rows
 
 
@@ -614,6 +636,7 @@ def add_research(title, objectives, scope, year, status, dept_id, prog_id,
     conn.commit()
     new_id = cur.lastrowid
     conn.close()
+    invalidate_research_cache()
     return new_id
 
 
@@ -634,6 +657,7 @@ def update_research(entry_id, title, objectives, scope, year, status, dept_id, p
     )
     conn.commit()
     conn.close()
+    invalidate_research_cache()
 
 
 def delete_research(entry_id: int):
@@ -642,6 +666,7 @@ def delete_research(entry_id: int):
     cur.execute("DELETE FROM research WHERE id = ?", (entry_id,))
     conn.commit()
     conn.close()
+    invalidate_research_cache()
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -866,6 +891,69 @@ def count_submissions_by_group(user_id: int) -> int:
     return count
 
 
+def batch_count_submissions(group_ids: list[int]) -> dict[int, int]:
+    """Return {group_id: submission_count} for all given group IDs in one query."""
+    if not group_ids:
+        return {}
+    conn = get_connection()
+    cur = conn.cursor()
+    placeholders = ",".join("?" * len(group_ids))
+    cur.execute(
+        f"SELECT submitted_by, COUNT(*) FROM research "
+        f"WHERE submitted_by IN ({placeholders}) GROUP BY submitted_by",
+        group_ids,
+    )
+    result = {row[0]: row[1] for row in cur.fetchall()}
+    conn.close()
+    return result
+
+
+def batch_get_group_panelists(group_ids: list[int]) -> dict[int, list[dict]]:
+    """Return {group_id: [panelist_dicts]} for all given group IDs in one query."""
+    if not group_ids:
+        return {}
+    conn = get_connection()
+    cur = conn.cursor()
+    placeholders = ",".join("?" * len(group_ids))
+    cur.execute(
+        f"""
+        SELECT gp.group_id, gp.panelist_id, gp.role,
+               u.username, u.full_name, u.avatar
+        FROM group_panelists gp
+        JOIN users u ON gp.panelist_id = u.id
+        WHERE gp.group_id IN ({placeholders})
+        ORDER BY gp.group_id, gp.role DESC, u.username
+        """,
+        group_ids,
+    )
+    result: dict[int, list[dict]] = {gid: [] for gid in group_ids}
+    for row in cur.fetchall():
+        d = dict(row)
+        gid = d.pop("group_id")
+        result[gid].append(d)
+    conn.close()
+    return result
+
+
+def batch_get_coordinator_programs(coord_ids: list[int]) -> dict[int, list[int]]:
+    """Return {coordinator_id: [program_ids]} for all given coordinator IDs."""
+    if not coord_ids:
+        return {}
+    conn = get_connection()
+    cur = conn.cursor()
+    placeholders = ",".join("?" * len(coord_ids))
+    cur.execute(
+        f"SELECT coordinator_id, program_id FROM coordinator_programs "
+        f"WHERE coordinator_id IN ({placeholders})",
+        coord_ids,
+    )
+    result: dict[int, list[int]] = {cid: [] for cid in coord_ids}
+    for row in cur.fetchall():
+        result[row[0]].append(row[1])
+    conn.close()
+    return result
+
+
 # ══════════════════════════════════════════════════════════════════════
 # SECTION helpers
 # ══════════════════════════════════════════════════════════════════════
@@ -977,6 +1065,7 @@ def set_research_status(entry_id: int, status: str):
     cur.execute("UPDATE research SET status=? WHERE id=?", (status, entry_id))
     conn.commit()
     conn.close()
+    invalidate_research_cache()
 
 
 def set_rejection_reason(entry_id: int, reason: str):
@@ -986,6 +1075,7 @@ def set_rejection_reason(entry_id: int, reason: str):
     cur.execute("UPDATE research SET rejection_reason=? WHERE id=?", (reason, entry_id))
     conn.commit()
     conn.close()
+    invalidate_research_cache()
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -1582,3 +1672,4 @@ def resubmit_proposal(research_id: int, new_title: str, new_objectives: str, new
     )
     conn.commit()
     conn.close()
+    invalidate_research_cache()

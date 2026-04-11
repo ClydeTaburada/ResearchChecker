@@ -389,6 +389,8 @@ div.dataTables_wrapper .dataTables_paginate {
 /* ============================================================
    RESPONSIVE TWEAKS
    ============================================================ */
+
+/* ── Tablets and smaller (≤768px) ────────────────────────── */
 @media (max-width: 768px) {
   .hero-section {
     padding: 2rem 1rem !important;
@@ -404,6 +406,163 @@ div.dataTables_wrapper .dataTables_paginate {
 
   .card-body.p-4 {
     padding: 1.25rem !important;
+  }
+
+  /* Stat pills — shrink for mobile */
+  .stat-pill {
+    min-width: 60px;
+    padding: .4rem .6rem;
+  }
+  .stat-pill .sn { font-size: 1.1rem; }
+
+  /* Page hero — less padding */
+  .page-hero {
+    padding: 1rem 1.25rem;
+  }
+
+  /* Side nav — horizontal scroll on tablets */
+  .side-nav {
+    display: flex;
+    overflow-x: auto;
+    gap: .25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .side-nav .nav-link {
+    white-space: nowrap;
+    padding: .5rem .75rem;
+    font-size: .8rem;
+  }
+
+  /* DataTables pagination — compact */
+  div.dataTables_wrapper .dataTables_paginate .paginate_button {
+    padding: .25rem .5rem;
+    font-size: .8rem;
+  }
+  div.dataTables_wrapper .dataTables_filter,
+  div.dataTables_wrapper .dataTables_length {
+    float: none !important;
+    text-align: left;
+    margin-bottom: .5rem;
+  }
+  div.dataTables_wrapper .dataTables_filter input {
+    width: 100% !important;
+    margin-left: 0;
+    margin-top: .25rem;
+  }
+
+  /* Filter + history buttons — 44px minimum touch target */
+  .filter-btn,
+  .hist-filter,
+  .sub-filter {
+    min-height: 44px;
+    min-width: 44px;
+    padding: .5rem .75rem;
+    font-size: .82rem;
+  }
+
+  /* Modal XL → fullscreen on mobile */
+  .modal-xl .modal-dialog,
+  .modal-dialog.modal-xl {
+    max-width: 100%;
+    margin: .5rem;
+  }
+
+  /* Admin stat cards — let them wrap properly */
+  .d-flex.flex-wrap.gap-3 > .card[style*="min-width:110px"] {
+    min-width: 0 !important;
+    flex: 1 1 calc(50% - .75rem);
+  }
+
+  /* Coordinator action buttons — bigger touch targets */
+  .btn-sm {
+    min-height: 36px;
+    min-width: 36px;
+    padding: .375rem .5rem;
+  }
+}
+
+/* ── Phones only (≤576px) ─────────────────────────────────── */
+@media (max-width: 576px) {
+  .hero-section h1 {
+    font-size: 1.4rem;
+  }
+
+  .hero-section .lead {
+    font-size: .9rem;
+  }
+
+  /* Stack filter rows into full-width */
+  .row.g-2 > [class*="col-sm-"] {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+
+  /* Labels — bump up minimum readable size */
+  .rc-label {
+    font-size: .7rem;
+  }
+
+  /* Cards — less padding */
+  .card-body.p-4,
+  .card-body.px-4 {
+    padding: 1rem !important;
+  }
+
+  /* Navbar brand — shorter */
+  .navbar-brand {
+    font-size: 1rem;
+  }
+
+  /* Footer — compact */
+  .footer-bar {
+    padding: .5rem !important;
+    font-size: .75rem;
+  }
+
+  /* Tab navs — scrollable horizontal */
+  .nav-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-tabs .nav-link {
+    white-space: nowrap;
+    font-size: .82rem;
+    padding: .5rem .75rem;
+  }
+
+  /* Profile avatar — responsive sizing */
+  img[style*="width:100px"] {
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  /* Table text — prevent all-caps header from overflowing */
+  .table thead th {
+    font-size: .75rem;
+    padding: .6rem .5rem;
+    letter-spacing: .02em;
+  }
+  .table > :not(caption) > * > * {
+    padding: .6rem .5rem;
+  }
+
+  /* Admin stat cards — 2 columns on phones */
+  .d-flex.flex-wrap.gap-3 > .card[style*="min-width:110px"] {
+    flex: 1 1 calc(50% - .75rem);
+  }
+
+  /* Modal body — reduce side padding */
+  .modal-body {
+    padding: 1rem !important;
+  }
+  .modal-header {
+    padding: .75rem 1rem;
+  }
+
+  /* DSec blocks — compact on phones */
+  .dsec {
+    padding: .65rem .8rem;
   }
 }
 

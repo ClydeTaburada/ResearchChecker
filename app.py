@@ -47,6 +47,9 @@ from database.db import (
     add_group_user,
     update_group,
     count_submissions_by_group,
+    batch_count_submissions,
+    batch_get_group_panelists,
+    batch_get_coordinator_programs,
     submit_research,
     set_research_status,
     set_rejection_reason,
@@ -683,11 +686,9 @@ def admin():
     else:
         all_users = []
 
-    # Build coordinator → [program_ids] map for the admin UI
-    coord_programs_map = {
-        u["id"]: [p["id"] for p in get_coordinator_programs(u["id"])]
-        for u in all_users if u["role"] == "coordinator"
-    }
+    # Build coordinator → [program_ids] map for the admin UI (batch)
+    coord_ids = [u["id"] for u in all_users if u["role"] == "coordinator"]
+    coord_programs_map = batch_get_coordinator_programs(coord_ids)
 
     return render_template(
         "admin.html",
@@ -1257,10 +1258,13 @@ def coordinator_dashboard():
     programs = get_all_programs(dept_id)
     panelists = get_panelists_by_dept(dept_id)
 
-    # Attach submission count and panel assignments to each group
+    # Attach submission count and panel assignments to each group (batch)
+    group_ids = [g["id"] for g in groups]
+    sub_counts = batch_count_submissions(group_ids)
+    panel_map  = batch_get_group_panelists(group_ids)
     for g in groups:
-        g["sub_count"] = count_submissions_by_group(g["id"])
-        g["panelists"] = get_group_panelists(g["id"])
+        g["sub_count"] = sub_counts.get(g["id"], 0)
+        g["panelists"] = panel_map.get(g["id"], [])
 
     return render_template(
         "coordinator.html",

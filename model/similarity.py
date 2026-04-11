@@ -13,6 +13,7 @@ import datetime
 _model = None
 
 _CURRENT_YEAR: int = datetime.date.today().year
+_EMBEDDING_CACHE_MAX = 50_000          # LRU-style eviction threshold
 _embedding_cache: dict[str, np.ndarray] = {}
 
 # STI West Negros University Research Agenda keywords per college abbreviation
@@ -70,6 +71,11 @@ def _get_cached_embedding(text: str) -> np.ndarray:
     """Return a cached BGE embedding, computing it only on first call."""
     key = hashlib.md5((text or "").encode("utf-8")).hexdigest()
     if key not in _embedding_cache:
+        # Evict oldest 20% when cache exceeds threshold (prevents unbounded growth)
+        if len(_embedding_cache) >= _EMBEDDING_CACHE_MAX:
+            evict_count = _EMBEDDING_CACHE_MAX // 5
+            for old_key in list(_embedding_cache)[:evict_count]:
+                del _embedding_cache[old_key]
         _embedding_cache[key] = get_model().encode([text or ""], convert_to_numpy=True)[0]
     return _embedding_cache[key]
 
@@ -83,15 +89,16 @@ def build_text(title: str, objectives: str, scope: str) -> str:
 def compute_similarity(query_text: str, corpus_texts: list[str]) -> list[float]:
     """
     Compute cosine similarity between query_text and each text in corpus_texts.
-    Returns a list of similarity scores (0.0 – 1.0). Uses embedding cache.
+    Returns a list of similarity scores (0.0 – 1.0).
+    Uses batch encoding + vectorised matrix ops for scalability.
     """
     if not corpus_texts:
         return []
-    q_emb = _get_cached_embedding(query_text)
-    return [
-        float(cosine_similarity([q_emb], [_get_cached_embedding(t)])[0][0])
-        for t in corpus_texts
-    ]
+    all_texts = [query_text] + corpus_texts
+    all_embs = _batch_get_embeddings(all_texts)
+    q_emb = all_embs[0:1]
+    c_embs = all_embs[1:]
+    return cosine_similarity(q_emb, c_embs)[0].tolist()
 
 
 def compute_weighted_similarity(
@@ -103,24 +110,28 @@ def compute_weighted_similarity(
     """
     Field-weighted cosine similarity: title 50%, objectives 30%, scope 20%.
     Returns a list of blended similarity scores (0.0 – 1.0).
+    Uses batch encoding + vectorised matrix ops for O(1) scaling.
     """
     TITLE_W, OBJ_W, SCOPE_W = 0.50, 0.30, 0.20
     if not entries:
         return []
-    q_t = _get_cached_embedding(q_title or "")
-    q_o = _get_cached_embedding(q_obj or q_title or "")
-    q_s = _get_cached_embedding(q_scope or q_title or "")
-    scores = []
-    for e in entries:
-        e_t = _get_cached_embedding(e.get("title") or "")
-        e_o = _get_cached_embedding(e.get("objectives") or e.get("title") or "")
-        e_s = _get_cached_embedding(e.get("scope") or e.get("title") or "")
-        scores.append(
-            TITLE_W * float(cosine_similarity([q_t], [e_t])[0][0])
-            + OBJ_W  * float(cosine_similarity([q_o], [e_o])[0][0])
-            + SCOPE_W * float(cosine_similarity([q_s], [e_s])[0][0])
-        )
-    return scores
+    # Batch-encode all entry fields at once (3 lists)
+    e_titles = [e.get("title") or "" for e in entries]
+    e_objs   = [e.get("objectives") or e.get("title") or "" for e in entries]
+    e_scopes = [e.get("scope") or e.get("title") or "" for e in entries]
+    et_embs = _batch_get_embeddings(e_titles)
+    eo_embs = _batch_get_embeddings(e_objs)
+    es_embs = _batch_get_embeddings(e_scopes)
+    # Single embedding for each query field
+    q_t = _get_cached_embedding(q_title or "").reshape(1, -1)
+    q_o = _get_cached_embedding(q_obj or q_title or "").reshape(1, -1)
+    q_s = _get_cached_embedding(q_scope or q_title or "").reshape(1, -1)
+    # Vectorised cosine similarity — one matrix op per field
+    t_scores = cosine_similarity(q_t, et_embs)[0]
+    o_scores = cosine_similarity(q_o, eo_embs)[0]
+    s_scores = cosine_similarity(q_s, es_embs)[0]
+    blended = TITLE_W * t_scores + OBJ_W * o_scores + SCOPE_W * s_scores
+    return blended.tolist()
 
 
 def _compute_field_scores(
@@ -134,28 +145,32 @@ def _compute_field_scores(
     Each item: {score, title_sim, obj_sim, scope_sim} (all 0.0–1.0).
     Titles are filler-stripped before encoding so generic words
     ("system", "monitoring", etc.) don't inflate cross-topic scores.
+    Uses batch encoding + vectorised matrix ops — scales to 10,000+ entries.
     """
     TITLE_W, OBJ_W, SCOPE_W = 0.50, 0.30, 0.20
     if not entries:
         return []
-    q_t = _get_cached_embedding(_strip_title_filler(q_title or ""))
-    q_o = _get_cached_embedding(q_obj or q_title or "")
-    q_s = _get_cached_embedding(q_scope or q_title or "")
-    results = []
-    for e in entries:
-        e_t = _get_cached_embedding(_strip_title_filler(e.get("title") or ""))
-        e_o = _get_cached_embedding(e.get("objectives") or e.get("title") or "")
-        e_s = _get_cached_embedding(e.get("scope") or e.get("title") or "")
-        t_sim = float(cosine_similarity([q_t], [e_t])[0][0])
-        o_sim = float(cosine_similarity([q_o], [e_o])[0][0])
-        s_sim = float(cosine_similarity([q_s], [e_s])[0][0])
-        results.append({
-            "score":     TITLE_W * t_sim + OBJ_W * o_sim + SCOPE_W * s_sim,
-            "title_sim": t_sim,
-            "obj_sim":   o_sim,
-            "scope_sim": s_sim,
-        })
-    return results
+    # Batch-encode all entry fields (filler-stripped titles)
+    e_titles = [_strip_title_filler(e.get("title") or "") for e in entries]
+    e_objs   = [e.get("objectives") or e.get("title") or "" for e in entries]
+    e_scopes = [e.get("scope") or e.get("title") or "" for e in entries]
+    et_embs = _batch_get_embeddings(e_titles)
+    eo_embs = _batch_get_embeddings(e_objs)
+    es_embs = _batch_get_embeddings(e_scopes)
+    # Single embedding for each query field
+    q_t = _get_cached_embedding(_strip_title_filler(q_title or "")).reshape(1, -1)
+    q_o = _get_cached_embedding(q_obj or q_title or "").reshape(1, -1)
+    q_s = _get_cached_embedding(q_scope or q_title or "").reshape(1, -1)
+    # Vectorised cosine similarity — one matrix op per field
+    t_sims = cosine_similarity(q_t, et_embs)[0]
+    o_sims = cosine_similarity(q_o, eo_embs)[0]
+    s_sims = cosine_similarity(q_s, es_embs)[0]
+    blended = TITLE_W * t_sims + OBJ_W * o_sims + SCOPE_W * s_sims
+    return [
+        {"score": float(blended[i]), "title_sim": float(t_sims[i]),
+         "obj_sim": float(o_sims[i]), "scope_sim": float(s_sims[i])}
+        for i in range(len(entries))
+    ]
 
 
 def _detect_dept_abbr(dept_name: str) -> str:
@@ -389,11 +404,12 @@ def generate_word_swaps(
             if not replacement:
                 replacement = alternatives[0]
 
+            _repl = _smart_title(replacement)
             swaps.append({
                 "original": orig_word,
-                "replacement": replacement.title(),
+                "replacement": _repl,
                 "reason": f"'{orig_word}' appears in {freq} similar title{'s' if freq > 1 else ''} — "
-                          f"swap to '{replacement.title()}' to differentiate.",
+                          f"swap to '{_repl}' to differentiate.",
             })
 
     return swaps
@@ -460,7 +476,7 @@ def generate_title_recommendations(
         (["web app", "online portal", " portal "],   "Progressive Web Application (PWA)",             "Web-Based Information System"),
     ]
     dept_method_defaults = {
-        "CICT": "Machine Learning with Neural Networks",
+        "CICT": "Neural Network",
         "CBMA": "Data-Driven Business Analytics Framework",
         "CCJE": "Crime Pattern Analysis Model",
         "CED":  "Adaptive Learning Management System",
@@ -526,23 +542,49 @@ def generate_title_recommendations(
         "level", "data", "real-time", "realtime",
         # Method / technology words (describe HOW, not WHAT)
         "computer", "vision", "machine", "artificial", "intelligence",
-        "deep", "neural", "network", "algorithm",
+        "deep", "neural", "network", "algorithm", "learning",
+        # Technology / methodology prefixes (synced with _TITLE_FILLER)
+        "blockchain", "cloud", "iot", "powered", "driven", "enabled",
+        "arduino", "raspberry", "attendance", "scheduling",
+        "wearable", "portable",
+        # ML architecture descriptors
+        "convolutional", "recurrent", "reinforcement", "generative",
+        "adversarial", "transformer", "natural",
+        # ML model abbreviations + technology abbreviations (lowercase)
+        "cnn", "rnn", "lstm", "gan", "svm", "bert", "gpt", "yolo",
+        "yolov5", "yolov7", "yolov8", "xgboost",
+        "nlp", "gis", "rfid", "nfc", "gps", "api", "rpa", "pwa",
+        # Popular ML/CV framework names (describe HOW, not WHAT)
+        "tensorflow", "pytorch", "opencv", "mediapipe", "keras",
+        "scikit-learn", "lite",
         # Quality / descriptor adjectives
         "adaptive", "comparative", "comprehensive", "efficient",
-        "effective", "innovative", "reliable", "scalable", "portable",
+        "effective", "innovative", "reliable", "scalable",
         "interactive", "dynamic", "responsive", "modular",
         "difficulty", "accuracy", "performance", "quality",
     }
 
     def _is_generic_word(w):
-        wl = w.lower()
+        wl = w.lower().strip(".,;:!?()'\"")
         if wl in generic_nouns or wl in stop:
             return True
-        # Decompose hyphenated compounds like "Web-Based", "Cloud-Based":
-        # filter only if ALL parts are generic/short (e.g. web+based → both generic)
+        # Plural handling: "Networks" → "network", "Sensors" → "sensor"
+        if wl.endswith("s") and len(wl) > 2 and (wl[:-1] in generic_nouns or wl[:-1] in stop):
+            return True
+        # Also catch anything already in _TITLE_FILLER (keeps both sets in sync)
+        if _is_filler_word(wl):
+            return True
+        # Decompose hyphenated compounds like "Web-Based", "Cloud-Based",
+        # "IoT-Enabled", "Learning-Based":
+        # filter if ALL parts are generic/filler/short
         parts = wl.split('-')
         if len(parts) > 1:
-            return all(p in generic_nouns or p in stop or len(p) <= 2 for p in parts)
+            return all(
+                _is_filler_word(p) or p in generic_nouns or p in stop
+                or len(p) <= 2
+                or (p.endswith("s") and len(p) > 2 and (p[:-1] in generic_nouns or p[:-1] in stop))
+                for p in parts
+            )
         return False
 
     # Words that refer to audiences, beneficiaries, respondent populations,
@@ -585,20 +627,31 @@ def generate_title_recommendations(
         "farmer", "farmers", "customer", "customers",
         "consumer", "consumers", "tourist", "tourists",
         "guest", "guests", "prospective",
+        # Disability / accessibility descriptors
+        "visually", "impaired", "disabled", "blind", "deaf", "mute",
+        "handicapped", "hearing",
+        # Location / geography descriptors
+        "urban", "rural", "coastal", "upland", "lowland", "remote",
+        "small-scale", "large-scale",
     }
 
     content_words = []
     for w in proposed_title.split():
-        wl = w.lower()
-        if wl in stop or wl in _audience_words:
+        # Strip trailing punctuation so "(CNN)" → "CNN", "System." → "System"
+        clean = w.strip(".,;:!?()'\"")
+        cl = clean.lower()
+        if cl in stop or cl in _audience_words:
             continue
-        # Keep short words only if they look like abbreviations (all caps, >= 2 chars)
-        # This preserves "QR", "AI", "VR", "AR" etc.
-        if len(w) <= 3:
-            if w.isupper() and len(w) >= 2:
-                content_words.append(w)
+        # Decompose hyphenated words for audience check:
+        # "School-Based" → "school" is in _audience_words → skip
+        if '-' in cl and any(p in _audience_words for p in cl.split('-')):
             continue
-        content_words.append(w)
+        # Keep short words if they have ANY uppercase char (catches IoT, pH, App)
+        if len(clean) <= 3:
+            if len(clean) >= 2 and any(c.isupper() for c in clean):
+                content_words.append(clean)
+            continue
+        content_words.append(clean)
 
     topic_words = [
         w for w in content_words
@@ -633,8 +686,8 @@ def generate_title_recommendations(
 
     # ── 5 structurally distinct title patterns ──────────────────────────
     # Each uses the student's actual topic words to stay relevant.
-    # topic.title() ensures proper capitalization.
-    _topic = topic.title()
+    # _smart_title() preserves acronyms (IoT, RFID, BERT, etc.)
+    _topic = _smart_title(topic)
     candidates = [
         {
             "title": f"{_art(inferred_method)} {inferred_method} Approach to {_topic}",
@@ -652,7 +705,7 @@ def generate_title_recommendations(
         },
         {
             "title": (
-                f"{pivot_kw.title()}-Enhanced {_topic} {sn[2]}"
+                f"{_smart_title(pivot_kw)}-Enhanced {_topic} {sn[2]}"
                 if pivot_kw else
                 f"{modifier} {_topic} {sn[2]} via {inferred_method}"
             ),
@@ -694,92 +747,6 @@ def generate_title_recommendations(
         "iot": "IoT", "nlp": "NLP", "lms": "LMS",
         "ai": "AI", "ebusiness": "eBusiness",
     }
-
-    # Per-department application niches for pivot fallback titles.
-    # These deliberately avoid the student's original domain so that
-    # pivot titles are semantically distinct from rejected entries.
-    _PIVOT_APPS: dict[str, list[str]] = {
-        "CICT": [
-            "Campus Resource Management",
-            "Student Performance Prediction",
-            "Document Verification",
-            "Cybersecurity Threat Detection",
-            "Smart Library Catalog Management",
-            "Energy Consumption Monitoring",
-            "Online Examination Management",
-        ],
-        "CBMA": [
-            "Supply Chain Optimization",
-            "Financial Risk Assessment",
-            "Employee Performance Evaluation",
-            "Customer Retention Analysis",
-            "Microfinance Portfolio Management",
-        ],
-        "CCJE": [
-            "Crime Hotspot Prediction",
-            "Evidence Chain Tracking",
-            "Community Safety Reporting",
-            "Forensic Case Management",
-        ],
-        "CED": [
-            "Personalized Curriculum Delivery",
-            "Early Reading Intervention",
-            "Teacher Performance Monitoring",
-            "Adaptive Assessment Design",
-        ],
-        "CoE": [
-            "Structural Health Monitoring",
-            "Renewable Energy Optimization",
-            "Traffic Flow Management",
-            "Industrial Equipment Maintenance",
-        ],
-        "CHTM": [
-            "Guest Satisfaction Monitoring",
-            "Tourism Event Management",
-            "Hotel Revenue Optimization",
-            "Food Safety Compliance Tracking",
-        ],
-        "CAS": [
-            "Community Sentiment Analysis",
-            "Cultural Heritage Documentation",
-            "Environmental Impact Assessment",
-            "Language Learning Proficiency Tracking",
-        ],
-    }
-    _pivot_app_pool = _PIVOT_APPS.get(dept_abbr, [
-        "Information Management",
-        "Data Processing",
-        "Smart Resource Allocation",
-    ])
-
-    def _novel_pivot_candidates():
-        """
-        Generate 3 completely agenda-driven fallback titles that deliberately
-        avoid ALL topic words from the original title.  Used only when the
-        primary candidates are too similar to rejected entries.
-        Each pivot uses a different application niche instead of the original
-        method, so the title is semantically distinct from the rejected entry.
-        """
-        # Pick up to 3 distinct agenda keywords not already in the title
-        pivots = [
-            k for k in agenda_kws
-            if k not in combined_input
-        ][:3]
-        if not pivots:
-            pivots = AGENDA_KEYWORDS.get(dept_abbr, ["data analytics", "IoT", "cloud"])[:3]
-        pivot_pats = []
-        for i, pk in enumerate(pivots):
-            pk_display = _KW_DISPLAY.get(pk.lower(), pk.title())
-            article    = _art(pk_display)
-            # Rotate through application niches so each pivot title addresses
-            # a different domain — no inferred_method reuse here.
-            app_niche  = _pivot_app_pool[i % len(_pivot_app_pool)]
-            pivot_pats.append({
-                "title":     f"{article} {pk_display}-Based {app_niche} {sn[i % len(sn)]}",
-                "_pivot_kw": pk,   # temporary marker — removed after risk scoring
-                "reason":    "",   # filled in after est_risk_pct is known
-            })
-        return pivot_pats
 
     if ref_texts:
         try:
@@ -874,6 +841,59 @@ def generate_title_recommendations(
     return recs[:5]
 
 
+# ── Known acronyms / special-case words for smart title casing ──────
+_KNOWN_ACRONYMS: dict[str, str] = {
+    "iot": "IoT", "nlp": "NLP", "ai": "AI", "ar": "AR", "vr": "VR",
+    "qr": "QR", "gis": "GIS", "rfid": "RFID", "url": "URL",
+    "bert": "BERT", "gpt": "GPT", "lstm": "LSTM", "cnn": "CNN",
+    "rnn": "RNN", "gan": "GAN", "svm": "SVM", "yolo": "YOLO",
+    "yolov5": "YOLOv5", "yolov7": "YOLOv7", "yolov8": "YOLOv8",
+    "tensorflow": "TensorFlow", "pytorch": "PyTorch", "opencv": "OpenCV",
+    "xgboost": "XGBoost", "mediapipe": "MediaPipe", "nmap": "Nmap",
+    "lms": "LMS", "otp": "OTP", "sms": "SMS", "pdf": "PDF",
+    "nfc": "NFC", "gps": "GPS",
+    "api": "API", "rpa": "RPA", "pwa": "PWA", "pos": "POS",
+    "ebusiness": "eBusiness", "e-learning": "e-Learning",
+    "ph": "pH", "phq-9": "PHQ-9", "gad-7": "GAD-7",
+    "nsl-kdd": "NSL-KDD", "servqual": "SERVQUAL",
+    "ii": "II", "iii": "III", "iv": "IV",
+}
+
+
+def _smart_title(text: str) -> str:
+    """Title-case *text* while preserving known acronyms and already-uppercase words.
+
+    Unlike str.title() which turns 'IoT' → 'Iot' and 'RFID' → 'Rfid',
+    this looks up each word (and each hyphen-part) against _KNOWN_ACRONYMS
+    and keeps already-all-caps tokens intact.
+    """
+    if not text:
+        return text
+    parts = []
+    for word in text.split():
+        # Handle hyphenated compounds part by part
+        if '-' in word:
+            sub_parts = []
+            for p in word.split('-'):
+                pl = p.lower()
+                if pl in _KNOWN_ACRONYMS:
+                    sub_parts.append(_KNOWN_ACRONYMS[pl])
+                elif p.isupper() and len(p) >= 2:
+                    sub_parts.append(p)          # already uppercase — keep
+                else:
+                    sub_parts.append(p.capitalize())
+            parts.append('-'.join(sub_parts))
+        else:
+            wl = word.lower()
+            if wl in _KNOWN_ACRONYMS:
+                parts.append(_KNOWN_ACRONYMS[wl])
+            elif word.isupper() and len(word) >= 2:
+                parts.append(word)               # e.g. "CCTV" stays
+            else:
+                parts.append(word.capitalize())
+    return ' '.join(parts)
+
+
 # ── Generic / filler words stripped before quick-similarity encoding ──
 _TITLE_FILLER = {
     # articles & prepositions
@@ -891,6 +911,9 @@ _TITLE_FILLER = {
     # technology / methodology prefixes
     "blockchain", "cloud", "iot", "neural", "deep",
     "powered", "driven", "enabled", "arduino", "raspberry",
+    "nlp", "gis", "rfid", "nfc", "gps",
+    # popular ML framework names
+    "tensorflow", "pytorch", "opencv", "mediapipe", "keras", "lite",
     # generic activity / output words (appear in EVERY domain)
     "monitoring", "management", "tracking", "detection", "recognition",
     "prediction", "classification", "verification", "assessment",
@@ -945,6 +968,11 @@ def _batch_get_embeddings(texts: list[str]) -> np.ndarray:
             to_encode.append((i, k, t or ""))
 
     if to_encode:
+        # Evict oldest 20% when cache exceeds threshold (prevents unbounded growth)
+        if len(_embedding_cache) + len(to_encode) >= _EMBEDDING_CACHE_MAX:
+            evict_count = _EMBEDDING_CACHE_MAX // 5
+            for old_key in list(_embedding_cache)[:evict_count]:
+                del _embedding_cache[old_key]
         batch_texts = [t for _, _, t in to_encode]
         batch_embs = get_model().encode(batch_texts, convert_to_numpy=True)
         for (i, k, _), emb in zip(to_encode, batch_embs):
@@ -1083,13 +1111,14 @@ def compute_rejection_risk(
     # Strip filler words so generic terms like "system", "using", "detection"
     # don't inflate the similarity between unrelated titles.
     q_stripped = _strip_title_filler(proposed_title)
-    q_emb  = _get_cached_embedding(q_stripped)
-    scores = []
-    for e in rejected_entries:
-        e_stripped = _strip_title_filler(e.get("title") or "")
-        e_emb = _get_cached_embedding(e_stripped)
-        scores.append(float(cosine_similarity([q_emb], [e_emb])[0][0]))
-    if not scores:
+    # Batch encode all rejected titles at once — single matrix op
+    rej_texts = [_strip_title_filler(e.get("title") or "") for e in rejected_entries]
+    all_texts = [q_stripped] + rej_texts
+    all_embs  = _batch_get_embeddings(all_texts)
+    q_emb     = all_embs[0:1]
+    rej_embs  = all_embs[1:]
+    scores    = cosine_similarity(q_emb, rej_embs)[0]
+    if len(scores) == 0:
         return _no_data
     max_idx = int(np.argmax(scores))
     risk_pct = round(float(scores[max_idx]) * 100, 1)
@@ -1165,6 +1194,9 @@ def analyze(
         detailed = [{"score": s, "title_sim": None, "obj_sim": None, "scope_sim": None}
                     for s in scores]
 
+    def _pct(v):
+        return round(v * 100, 1) if v is not None else None
+
     results = []
     for entry, detail in zip(entries, detailed):
         score = detail["score"]
@@ -1174,9 +1206,6 @@ def analyze(
         # Apply recency decay for older studies
         score = _apply_recency_decay(score, entry.get("year") or _CURRENT_YEAR)
         verdict = classify_verdict(score)
-
-        def _pct(v):
-            return round(v * 100, 1) if v is not None else None
 
         results.append({
             "id": entry["id"],
