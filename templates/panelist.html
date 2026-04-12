@@ -287,14 +287,16 @@ $(document).ready(function () {
     pageLength: 15,
     order: [],
     columnDefs: [{ orderable: false, targets: [5, 6] }],
-    language: { emptyTable: 'No submissions yet.' }
+    language: { emptyTable: 'No submissions yet.' },
+    initComplete: function() { this.api().columns.adjust(); }
   });
   if ($('#assignedGroupsTable').length) {
     $('#assignedGroupsTable').DataTable({
       scrollX: true,
       pageLength: 15,
       order: [],
-      language: { emptyTable: 'No assigned groups.' }
+      language: { emptyTable: 'No assigned groups.' },
+      initComplete: function() { this.api().columns.adjust(); }
     });
   }
 });

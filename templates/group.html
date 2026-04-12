@@ -181,7 +181,12 @@
           &middot; <i class="bi bi-calendar3 me-1"></i>{{ now }}
         </div>
       </div>
-      <div class="col-auto d-flex gap-2 flex-wrap">
+      <div class="col-auto d-flex gap-2 flex-wrap align-items-start">
+        <a href="{{ url_for('print_approval_sheet', group_id=user.id) }}"
+           class="btn btn-outline-primary" target="_blank" title="Title Proposal Approval Sheet"
+           style="border-radius:.5rem; font-weight:500;">
+          <i class="bi bi-file-earmark-text me-1"></i>Print Approval Sheet
+        </a>
         <div class="stat-pill"><div class="sn">{{ approved_ct }}</div><div class="sl"><span style="color:#198754;font-size:.45rem;vertical-align:middle">&#9679;</span> Approved</div></div>
         <div class="stat-pill"><div class="sn">{{ pending_ct }}</div><div class="sl"><span style="color:#856404;font-size:.45rem;vertical-align:middle">&#9679;</span> Pending</div></div>
         <div class="stat-pill"><div class="sn">{{ rejected_ct }}</div><div class="sl"><span style="color:#dc3545;font-size:.45rem;vertical-align:middle">&#9679;</span> Rejected</div></div>
@@ -772,13 +777,65 @@
                     </tr>
                   </thead>
                   <tbody id="memberRows">
-                    {% for m in member_positions %}
+                    <!-- Team Leader row (always first) -->
+                    {% set leader_entry = namespace(position='') %}
+                    {% for mp in member_positions if mp.name == user.team_leader %}
+                      {% set leader_entry.position = mp.position %}
+                    {% endfor %}
+                    {% set leader_roles = leader_entry.position.split(', ') if leader_entry.position else [] %}
+                    <tr class="leader-row">
+                      <td class="text-center text-muted row-num"></td>
+                      <td>
+                        <div class="dropdown position-dropdown">
+                          <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start dropdown-toggle position-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            {{ leader_entry.position or 'Select Position(s)' }}
+                          </button>
+                          <ul class="dropdown-menu w-100">
+                            {% for pos in ['Project Manager', 'Lead Programmer', 'System Analyst', 'UI/UX Designer', 'Assistant Programmer /System Analyst/Designer'] %}
+                            <li>
+                              <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+                                <input type="checkbox" class="form-check-input mt-0 pos-check"
+                                       value="{{ pos }}"
+                                       {{ 'checked' if pos in leader_roles else '' }}>
+                                <span>{{ pos }}</span>
+                              </label>
+                            </li>
+                            {% endfor %}
+                          </ul>
+                        </div>
+                        <input type="hidden" name="member_position[]" class="pos-hidden" value="{{ leader_entry.position }}">
+                      </td>
+                      <td>
+                        <input type="text" class="form-control form-control-sm bg-light"
+                               name="member_name[]" value="{{ user.team_leader }}"
+                               readonly />
+                        <span class="badge bg-success bg-opacity-10 text-success" style="font-size:.6rem;margin-top:2px">Team Leader</span>
+                      </td>
+                      <td></td>
+                    </tr>
+                    {% for m in member_positions if m.name != user.team_leader %}
                     <tr>
                       <td class="text-center text-muted row-num"></td>
                       <td>
-                        <input type="text" class="form-control form-control-sm"
-                               name="member_position[]" value="{{ m.position }}"
-                               placeholder="e.g. Project Manager" />
+                        <div class="dropdown position-dropdown">
+                          <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start dropdown-toggle position-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            {{ m.position or 'Select Position(s)' }}
+                          </button>
+                          <ul class="dropdown-menu w-100">
+                            {% set cur_positions = m.position.split(', ') if m.position else [] %}
+                            {% for pos in ['Project Manager', 'Lead Programmer', 'System Analyst', 'UI/UX Designer', 'Assistant Programmer /System Analyst/Designer'] %}
+                            <li>
+                              <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+                                <input type="checkbox" class="form-check-input mt-0 pos-check"
+                                       value="{{ pos }}"
+                                       {{ 'checked' if pos in cur_positions else '' }}>
+                                <span>{{ pos }}</span>
+                              </label>
+                            </li>
+                            {% endfor %}
+                          </ul>
+                        </div>
+                        <input type="hidden" name="member_position[]" class="pos-hidden" value="{{ m.position }}">
                       </td>
                       <td>
                         <input type="text" class="form-control form-control-sm"
@@ -799,7 +856,7 @@
                 <i class="bi bi-plus-circle me-1"></i>Add Member
               </button>
               <div class="form-text mt-1">
-                Common positions: Project Manager, Lead Programmer, UI/UX Designer, System Analyst, Quality Assurance
+                Members can have multiple roles. Team leader is always listed first.
               </div>
             </div>
 
@@ -1066,16 +1123,59 @@ function updateRowNums() {
 const addBtn = document.getElementById('addMemberRow');
 if (addBtn) {
   updateRowNums();
+
+  // Sync checkbox changes → button label + hidden input
+  function syncPositionDropdown(dropdownEl) {
+    const checks = dropdownEl.querySelectorAll('.pos-check');
+    const btn = dropdownEl.querySelector('.position-btn');
+    const selected = Array.from(checks).filter(c => c.checked).map(c => c.value);
+    btn.textContent = selected.length ? selected.join(', ') : 'Select Position(s)';
+    // Update or create the hidden input
+    let hidden = dropdownEl.parentElement.querySelector('input.pos-hidden');
+    if (!hidden) {
+      hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'member_position[]';
+      hidden.className = 'pos-hidden';
+      dropdownEl.parentElement.appendChild(hidden);
+    }
+    hidden.value = selected.join(', ');
+  }
+
+  // Init existing dropdowns
+  document.querySelectorAll('.position-dropdown').forEach(dd => {
+    syncPositionDropdown(dd);
+    dd.addEventListener('change', function(e) {
+      if (e.target.classList.contains('pos-check')) syncPositionDropdown(dd);
+    });
+  });
+
   addBtn.addEventListener('click', function () {
     const tbody = document.getElementById('memberRows');
+    const idx = tbody.querySelectorAll('tr').length;
     const row = document.createElement('tr');
+    const roles = ['Project Manager','Lead Programmer','System Analyst','UI/UX Designer','Assistant Programmer /System Analyst/Designer'];
+    let opts = '';
+    roles.forEach(r => {
+      opts += `<li><label class="dropdown-item d-flex align-items-center gap-2 mb-0"><input type="checkbox" class="form-check-input mt-0 pos-check" value="${r}"><span>${r}</span></label></li>`;
+    });
     row.innerHTML = `
       <td class="text-center text-muted row-num"></td>
-      <td><input type="text" class="form-control form-control-sm" name="member_position[]" placeholder="e.g. Lead Programmer" /></td>
+      <td>
+        <div class="dropdown position-dropdown">
+          <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start dropdown-toggle position-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside">Select Position(s)</button>
+          <ul class="dropdown-menu w-100">${opts}</ul>
+        </div>
+        <input type="hidden" name="member_position[]" class="pos-hidden" value="">
+      </td>
       <td><input type="text" class="form-control form-control-sm" name="member_name[]" placeholder="Full Name" required /></td>
       <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-row" title="Remove"><i class="bi bi-trash-fill"></i></button></td>
     `;
     tbody.appendChild(row);
+    const dd = row.querySelector('.position-dropdown');
+    dd.addEventListener('change', function(e) {
+      if (e.target.classList.contains('pos-check')) syncPositionDropdown(dd);
+    });
     updateRowNums();
   });
   document.getElementById('memberRows').addEventListener('click', function (e) {

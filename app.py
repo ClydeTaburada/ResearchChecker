@@ -1757,6 +1757,71 @@ def panelist_dashboard():
     )
 
 
+# ------------------------------------------------------------------ #
+# Print: Title Proposal Approval Sheet (C-2)
+# ------------------------------------------------------------------ #
+
+@app.route("/print/approval-sheet/<int:group_id>")
+def print_approval_sheet(group_id):
+    guard = require_login()
+    if guard:
+        return guard
+
+    user = current_user()
+    # Allow coordinator, panelist (assigned), dept_admin, or the student themselves
+    group = get_user_by_id(group_id)
+    if not group or group["role"] != "student":
+        flash("Group not found.", "danger")
+        return redirect(url_for("index"))
+
+    allowed = False
+    if user["role"] in ("admin", "dept_admin") and user.get("department_id") == group["department_id"]:
+        allowed = True
+    elif user["role"] == "coordinator" and user.get("department_id") == group["department_id"]:
+        allowed = True
+    elif user["role"] == "panelist":
+        panel = get_group_panelists(group_id)
+        if any(p["panelist_id"] == user["id"] for p in panel):
+            allowed = True
+    elif user["id"] == group_id:
+        allowed = True
+
+    if not allowed:
+        flash("Access denied.", "danger")
+        return redirect(url_for("index"))
+
+    from datetime import date as _date
+
+    proposals = get_submissions_by_group(group_id)
+
+    # Build member → position map from member_positions JSON
+    member_map = {}
+    if group.get("member_positions"):
+        try:
+            positions_data = _json.loads(group["member_positions"])
+            for entry in positions_data:
+                pos_str = entry.get("position", "")
+                name = entry.get("name", "")
+                if name and pos_str:
+                    for pos in pos_str.split(", "):
+                        pos = pos.strip()
+                        if pos:
+                            member_map[pos] = name
+        except (ValueError, TypeError):
+            pass
+
+    paper = request.args.get("paper", "short")
+
+    return render_template(
+        "approval_sheet.html",
+        group=group,
+        proposals=proposals,
+        member_map=member_map,
+        today=_date.today().strftime("%B %d, %Y"),
+        paper=paper,
+    )
+
+
 @app.route("/panelist/group/<int:group_id>")
 def panelist_group_view(group_id):
     guard = require_role("panelist")

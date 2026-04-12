@@ -326,6 +326,12 @@ div.dataTables_wrapper {
   font-size: 0.875rem;
 }
 
+/* Force scrollX tables to fill their container */
+.dataTables_scrollHeadInner,
+.dataTables_scrollBody table {
+  width: 100% !important;
+}
+
 div.dataTables_wrapper .dataTables_paginate .paginate_button.current,
 div.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
   background: #0d6efd !important;

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C-2. Title Proposal Approval Sheet</title>
+  <style>
+    /* ── Reset & Page Setup ─────────────────────────────── */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    @page {
+      size: 8.5in 11in;
+      margin: 0.5in 0.56in 0.44in 0.5in;
+    }
+
+    body {
+      font-family: 'Times New Roman', Times, serif;
+      font-size: 12pt;
+      color: #000;
+      background: #fff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet {
+      width: 7.44in;       /* 8.5 - 0.5 - 0.56 */
+      max-width: 100%;
+      margin: 0 auto;
+      padding: 0;
+    }
+
+    /* ── Header / Logo ──────────────────────────────────── */
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 12pt;
+      margin-bottom: 12pt;
+    }
+    .header-row img {
+      height: 0.82in;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .header-info {
+      text-align: left;
+      font-size: 9pt;
+      line-height: 1.35;
+      color: #4646A3;
+    }
+    .header-info .univ-name {
+      font-size: 11pt;
+      font-weight: bold;
+      margin-bottom: 3pt;
+    }
+    .header-info .college-name {
+      font-size: 10pt;
+      font-weight: bold;
+    }
+
+    .doc-title {
+      text-align: center;
+      font-size: 14pt;
+      font-weight: bold;
+      letter-spacing: 0.5pt;
+      margin-bottom: 2pt;
+    }
+    .doc-subtitle {
+      text-align: center;
+      font-weight: bold;
+      font-size: 12pt;
+      margin-bottom: 10pt;
+    }
+
+    /* ── Info Line ──────────────────────────────────────── */
+    .info-line {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+      font-size: 12pt;
+      margin-bottom: 8pt;
+      gap: 6pt;
+    }
+    .info-line .field {
+      white-space: nowrap;
+    }
+    .info-line .field .val {
+      font-weight: normal;
+      border-bottom: 1pt solid #000;
+      display: inline-block;
+      min-width: 80pt;
+      padding-bottom: 1pt;
+    }
+    .info-line .field.name .val { min-width: 100pt; }
+    .info-line .field.code .val { min-width: 70pt; }
+    .info-line .field.date .val { min-width: 90pt; }
+
+    /* ── Tables ─────────────────────────────────────────── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12pt;
+      margin-bottom: 10pt;
+    }
+    td, th {
+      border: 1pt solid #000;
+      padding: 4pt 6pt;
+      vertical-align: top;
+      text-align: left;
+    }
+    th {
+      font-weight: bold;
+      background: #fff;
+    }
+
+    /* Members table */
+    .members-table th {
+      text-align: center;
+    }
+    .members-table td:nth-child(1) {
+      width: 48%;
+    }
+    .members-table td:nth-child(2) {
+      width: 32%;
+    }
+    .members-table td:nth-child(3) {
+      width: 20%;
+    }
+    .members-table td {
+      height: 22pt;
+    }
+
+    /* Proposal tables */
+    .proposal-table td:first-child {
+      width: 28%;
+      font-weight: bold;
+    }
+    .proposal-table .title-cell {
+      min-height: 30pt;
+      padding: 5pt 6pt;
+    }
+    .proposal-table .status-cell {
+      font-size: 12pt;
+    }
+    .proposal-table .status-cell .lbl {
+      font-weight: bold;
+    }
+    .proposal-table .comments-cell {
+      min-height: 52pt;
+      height: 52pt;
+    }
+
+    /* Checkbox styling */
+    .ck {
+      display: inline-flex;
+      align-items: center;
+      gap: 4pt;
+      margin-right: 40pt;
+    }
+    .ck-box {
+      width: 11pt;
+      height: 11pt;
+      border: 1pt solid #000;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9pt;
+      line-height: 1;
+    }
+    .ck-box.checked::after {
+      content: '✓';
+      font-weight: bold;
+    }
+
+    /* ── Signature block ────────────────────────────────── */
+    .sig-block {
+      margin-top: 22pt;
+      text-align: center;
+    }
+    .sig-line {
+      display: inline-block;
+      width: 260pt;
+      border-bottom: 1pt solid #000;
+      margin-bottom: 2pt;
+    }
+    .sig-label {
+      font-weight: bold;
+      font-size: 12pt;
+    }
+
+    /* ── Print helpers ──────────────────────────────────── */
+    @media print {
+      body { margin: 0; padding: 0; }
+      .no-print { display: none !important; }
+      .sheet { width: 100%; }
+    }
+    @media screen {
+      body { background: #e9ecef; padding: 20px 0; }
+      .sheet {
+        background: #fff;
+        padding: 0.5in 0.5in 0.44in 0.5in;
+        box-shadow: 0 2px 12px rgba(0,0,0,.15);
+        margin: 0 auto 20px;
+      }
+    }
+
+    /* Print toolbar */
+    .print-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      background: #212529;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+      font-family: 'Segoe UI', sans-serif;
+      font-size: 14px;
+    }
+    .print-bar select {
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 1px solid #495057;
+      background: #343a40;
+      color: #fff;
+      font-size: 13px;
+    }
+    .print-bar button {
+      padding: 6px 18px;
+      border: none;
+      border-radius: 4px;
+      background: #0d6efd;
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .print-bar button:hover { background: #0b5ed7; }
+    .print-bar .back-btn {
+      background: #6c757d;
+    }
+    .print-bar .back-btn:hover { background: #5a6268; }
+    @media screen { .sheet { margin-top: 52px; } }
+  </style>
+</head>
+<body>
+
+<!-- Print toolbar (hidden on print) -->
+<div class="print-bar no-print">
+  <button class="back-btn" onclick="history.back()">← Back</button>
+  <label>Paper Size:</label>
+  <select id="paperSize" onchange="changePaper(this.value)">
+    <option value="short" {{ 'selected' if paper != 'long' else '' }}>Short (8.5 × 11 in)</option>
+    <option value="long" {{ 'selected' if paper == 'long' else '' }}>Long (8.5 × 13 in)</option>
+  </select>
+  <button onclick="window.print()">🖨 Print</button>
+  <button onclick="downloadPDF()" style="background:#198754">⬇ Download PDF</button>
+</div>
+
+<div class="sheet" id="sheet" data-group-name="{{ (group.group_name or group.username) | e }}">
+
+  <!-- ── Header ───────────────────────────────────────── -->
+  <div class="header-row">
+    <img src="{{ url_for('static', filename='cict_header_logo.jpeg') }}" alt="STI West Negros University">
+    <div class="header-info">
+      <div class="univ-name">STI West Negros University</div>
+      <div class="college-name">College of Information and Communications Technology</div>
+      <div>Burgos Street, Bacolod City,</div>
+      <div>Negros Occidental, Philippines 6100</div>
+      <div>Tel. (034) 4344561 local 143</div>
+    </div>
+  </div>
+
+  <!-- ── Title ────────────────────────────────────────── -->
+  <div class="doc-title">CAPSTONE TITLE PROPOSAL APPROVAL SHEET</div>
+  <div class="doc-subtitle">INTE1031 – Capstone Project 1</div>
+
+  <!-- ── Info Row ─────────────────────────────────────── -->
+  <div class="info-line">
+    <span class="field name">Group Name: <span class="val">{{ group.group_name or group.username }}</span></span>
+    <span class="field code">Group Code: <span class="val">{{ group.username }}</span></span>
+    <span class="field date">Date: <span class="val">{{ today }}</span></span>
+  </div>
+
+  <!-- ── Members Table ────────────────────────────────── -->
+  <table class="members-table">
+    <thead>
+      <tr>
+        <th>Position</th>
+        <th>Name</th>
+        <th>Signature</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% set positions = ['Project Manager', 'Lead Programmer', 'System Analyst', 'UI/UX Designer', 'Assistant Programmer /System Analyst/Designer'] %}
+      {% for pos in positions %}
+      <tr>
+        <td>{{ pos }}</td>
+        <td>{{ member_map.get(pos, '') }}</td>
+        <td></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- ── Proposal Title Tables ────────────────────────── -->
+  {% for p in proposals %}
+  <table class="proposal-table">
+    <tr>
+      <td class="title-cell">Proposed Capstone<br>Title #{{ loop.index }}</td>
+      <td class="title-cell">{{ p.title }}</td>
+    </tr>
+    <tr>
+      <td class="status-cell"><span class="lbl">STATUS</span></td>
+      <td class="status-cell">
+        <span class="ck">
+          <span class="ck-box {{ 'checked' if p.status == 'Approved' else '' }}"></span> Approved
+        </span>
+        <span class="ck">
+          <span class="ck-box {{ 'checked' if p.status == 'Rejected' else '' }}"></span> Rejected
+        </span>
+      </td>
+    </tr>
+    <tr>
+      <td class="comments-cell">Comments/<br>Recommendations</td>
+      <td class="comments-cell">{{ (p.comments or '') | replace('[Student revision notes]', '') | trim }}</td>
+    </tr>
+  </table>
+  {% endfor %}
+
+  {# Fill empty slots up to 3 #}
+  {% for i in range(proposals | length, 3) %}
+  <table class="proposal-table">
+    <tr>
+      <td class="title-cell">Proposed Capstone<br>Title #{{ i + 1 }}</td>
+      <td class="title-cell"></td>
+    </tr>
+    <tr>
+      <td class="status-cell"><span class="lbl">STATUS</span></td>
+      <td class="status-cell">
+        <span class="ck"><span class="ck-box"></span> Approved</span>
+        <span class="ck"><span class="ck-box"></span> Rejected</span>
+      </td>
+    </tr>
+    <tr>
+      <td class="comments-cell">Comments/<br>Recommendations</td>
+      <td class="comments-cell"></td>
+    </tr>
+  </table>
+  {% endfor %}
+
+  <!-- ── Panelist Signature ───────────────────────────── -->
+  <div class="sig-block">
+    <div class="sig-line"></div>
+    <div class="sig-label">Name &amp; Signature of Panelist</div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+function changePaper(size) {
+  const style = document.querySelector('style');
+  let css = style.textContent;
+  if (size === 'long') {
+    css = css.replace(/size:\s*8\.5in\s*11in/, 'size: 8.5in 13in');
+  } else {
+    css = css.replace(/size:\s*8\.5in\s*13in/, 'size: 8.5in 11in');
+  }
+  style.textContent = css;
+}
+
+function downloadPDF() {
+  const el = document.getElementById('sheet');
+  const isLong = document.getElementById('paperSize').value === 'long';
+  const groupName = document.getElementById('sheet').dataset.groupName;
+  const opt = {
+    margin:       [0.5, 0.56, 0.44, 0.5],
+    filename:     'C-2_Approval_Sheet_' + groupName.replace(/\s+/g, '_') + '.pdf',
+    image:        { type: 'jpeg', quality: 0.98 },
+    html2canvas:  { scale: 2, useCORS: true },
+    jsPDF:        { unit: 'in', format: isLong ? [8.5, 13] : 'letter', orientation: 'portrait' }
+  };
+  html2pdf().set(opt).from(el).save();
+}
+</script>
+</body>
+</html>

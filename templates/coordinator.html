@@ -212,6 +212,9 @@
                       title="Edit"><i class="bi bi-pencil-fill"></i></button>
               <a href="{{ url_for('coordinator_group_view', group_id=g.id) }}"
                  class="btn btn-sm btn-outline-info" title="View Titles"><i class="bi bi-card-list"></i></a>
+              <a href="{{ url_for('print_approval_sheet', group_id=g.id) }}"
+                 class="btn btn-sm btn-outline-primary" title="Title Proposal Approval Sheet" target="_blank"
+                 style="border-radius:.5rem;"><i class="bi bi-file-earmark-text"></i></a>
               <button class="btn btn-sm btn-outline-secondary"
                       data-bs-toggle="modal" data-bs-target="#resetGroupPwModal"
                       data-id="{{ g.id }}"
