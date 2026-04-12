@@ -379,7 +379,7 @@ function downloadPDF() {
     margin:       [0.5, 0.56, 0.44, 0.5],
     filename:     'C-2_Approval_Sheet_' + groupName.replace(/\s+/g, '_') + '.pdf',
     image:        { type: 'jpeg', quality: 0.98 },
-    html2canvas:  { scale: 2, useCORS: true },
+    html2canvas:  { scale: 2, useCORS: true },  
     jsPDF:        { unit: 'in', format: isLong ? [8.5, 13] : 'letter', orientation: 'portrait' }
   };
   html2pdf().set(opt).from(el).save();
