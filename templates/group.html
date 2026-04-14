@@ -311,9 +311,13 @@
                 data-scope="{{ s.scope or '' | e }}"
                 data-limitations="{{ s.limitations or '' | e }}"
                 data-targetusers="{{ s.target_users or '' | e }}"
-                data-sdgs="{{ s.sdgs or '' | e }}">
+                data-sdgs="{{ s.sdgs or '' | e }}"
+                data-contribution="{{ s.contribution or '' | e }}">
           <i class="bi bi-pencil-square me-1"></i>Edit Details
         </button>
+        <a href="{{ url_for('proposal_print', entry_id=s.id) }}" class="btn btn-sm btn-outline-secondary fw-semibold" target="_blank" title="Print / Download PDF">
+          <i class="bi bi-printer me-1"></i>Print
+        </a>
       </div>
       <!-- Decision row -->
       <div class="d-flex gap-3 align-items-center px-3 py-2 bg-light rounded-3 border mb-3 flex-wrap">
@@ -455,6 +459,13 @@
             <div class="dsec-lbl"><i class="bi bi-globe2 text-primary"></i>UN Sustainable Development Goals (SDGs)</div>
             {% if s.sdgs %}<p class="mb-0 small preserve-lines">{{ s.sdgs }}</p>
             {% else %}<p class="mb-0 dsec-empty">e.g. SDG 9: Industry, Innovation and Infrastructure…</p>{% endif %}
+          </div>
+        </div>
+        <div class="col-12">
+          <div class="dsec">
+            <div class="dsec-lbl"><i class="bi bi-lightbulb text-warning"></i>How your research will contribute to the field</div>
+            {% if s.contribution %}<p class="mb-0 small preserve-lines">{{ s.contribution }}</p>
+            {% else %}<p class="mb-0 dsec-empty">Describe how your research will contribute to the field…</p>{% endif %}
           </div>
         </div>
       </div>
@@ -1030,6 +1041,14 @@
               <textarea class="form-control" name="sdgs" id="ep_sdgs" rows="3"
                 placeholder="e.g. SDG 9: Industry, Innovation and Infrastructure — describe how your research contributes…"></textarea>
             </div>
+            <!-- Contribution -->
+            <div class="col-12">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-lightbulb text-warning me-1"></i>How your research will contribute to the field
+              </label>
+              <textarea class="form-control" name="contribution" id="ep_contribution" rows="3"
+                placeholder="Describe how your research will contribute to the field…"></textarea>
+            </div>
           </div><!-- /row -->
         </form>
       </div><!-- /modal-body -->
@@ -1111,6 +1130,7 @@ if (editProposalModal) {
     document.getElementById('ep_limitations').value = btn.dataset.limitations || '';
     document.getElementById('ep_targetusers').value = btn.dataset.targetusers || '';
     document.getElementById('ep_sdgs').value        = btn.dataset.sdgs        || '';
+    document.getElementById('ep_contribution').value = btn.dataset.contribution || '';
   });
 }
 

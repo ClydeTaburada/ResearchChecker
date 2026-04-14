@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C-1. Title Proposal Form — Title #{{ title_number }}</title>
+  <style>
+    /* ── Reset & Page Setup ─────────────────────────────── */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    @page {
+      size: 8.5in 13in;
+      margin: 0.5in 0.56in 0.44in 0.5in;
+    }
+
+    body {
+      font-family: 'Times New Roman', Times, serif;
+      font-size: 12pt;
+      color: #000;
+      background: #fff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet {
+      width: 7.44in;
+      max-width: 100%;
+      margin: 0 auto;
+      padding: 0;
+    }
+
+    /* ── Header / Logo ──────────────────────────────────── */
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 12pt;
+      margin-bottom: 12pt;
+    }
+    .header-row img {
+      height: 0.82in;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .header-info {
+      text-align: left;
+      font-size: 9pt;
+      line-height: 1.35;
+      color: #4646A3;
+    }
+    .header-info .univ-name {
+      font-size: 11pt;
+      font-weight: bold;
+      margin-bottom: 3pt;
+    }
+    .header-info .college-name {
+      font-size: 10pt;
+      font-weight: bold;
+    }
+
+    .doc-title {
+      text-align: center;
+      font-size: 14pt;
+      font-weight: bold;
+      letter-spacing: 0.5pt;
+      margin-bottom: 2pt;
+    }
+    .doc-subtitle {
+      text-align: center;
+      font-weight: bold;
+      font-size: 12pt;
+      margin-bottom: 10pt;
+    }
+
+    /* ── Info Line ──────────────────────────────────────── */
+    .info-line {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+      font-size: 12pt;
+      margin-bottom: 8pt;
+      gap: 6pt;
+    }
+    .info-line .field { white-space: nowrap; }
+    .info-line .field .val {
+      font-weight: normal;
+      border-bottom: 1pt solid #000;
+      display: inline-block;
+      min-width: 80pt;
+      padding-bottom: 1pt;
+    }
+    .info-line .field.name .val { min-width: 100pt; }
+    .info-line .field.code .val { min-width: 70pt; }
+    .info-line .field.date .val { min-width: 90pt; }
+
+    /* ── Tables ─────────────────────────────────────────── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12pt;
+      margin-bottom: 10pt;
+    }
+    td, th {
+      border: 1pt solid #000;
+      padding: 4pt 6pt;
+      vertical-align: top;
+      text-align: left;
+    }
+    th { font-weight: bold; background: #fff; }
+
+    /* Members table */
+    .members-table th { text-align: center; }
+    .members-table td:nth-child(1) { width: 48%; }
+    .members-table td:nth-child(2) { width: 32%; }
+    .members-table td:nth-child(3) { width: 20%; }
+    .members-table td { height: 22pt; }
+
+    /* Proposal table */
+    .proposal-table td:first-child {
+      width: 28%;
+      font-weight: bold;
+      font-size: 11pt;
+    }
+    .proposal-table .hint {
+      font-weight: normal;
+      font-size: 9pt;
+      color: #555;
+      font-style: italic;
+      display: block;
+      margin-top: 2pt;
+    }
+    .proposal-table .title-row td {
+      background: #e8f0fe;
+      font-weight: bold;
+    }
+    .proposal-table .title-value {
+      text-transform: uppercase;
+      font-size: 12pt;
+      font-weight: bold;
+    }
+    .proposal-table .value-cell {
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      min-height: 28pt;
+    }
+    .proposal-table .tall { min-height: 60pt; height: 60pt; }
+
+    /* ── Print helpers ──────────────────────────────────── */
+    @media print {
+      body { margin: 0; padding: 0; }
+      .no-print { display: none !important; }
+      .sheet { width: 100%; }
+      .proposal-table .title-row td { background: #e8f0fe !important; }
+    }
+    @media screen {
+      body { background: #e9ecef; padding: 20px 0; }
+      .sheet {
+        background: #fff;
+        padding: 0.5in 0.5in 0.44in 0.5in;
+        box-shadow: 0 2px 12px rgba(0,0,0,.15);
+        margin: 0 auto 20px;
+      }
+    }
+
+    /* ── Print toolbar ──────────────────────────────────── */
+    .print-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      background: #212529;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+      font-family: 'Segoe UI', sans-serif;
+      font-size: 14px;
+    }
+    .print-bar button {
+      padding: 6px 18px;
+      border: none;
+      border-radius: 4px;
+      background: #0d6efd;
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .print-bar button:hover { background: #0b5ed7; }
+    .print-bar .back-btn { background: #6c757d; }
+    .print-bar .back-btn:hover { background: #5a6268; }
+    @media screen { .sheet { margin-top: 52px; } }
+  </style>
+</head>
+<body>
+
+<!-- ═══ Toolbar (screen only) ═══ -->
+<div class="print-bar no-print">
+  <button class="back-btn" onclick="history.back()">← Back</button>
+  <span style="flex:1; font-weight:600;">C-1. Title Proposal Form — Title #{{ title_number }}</span>
+  <button onclick="window.print()">🖨 Print</button>
+</div>
+
+<div class="sheet">
+
+  <!-- ── Header (same as approval sheet) ── -->
+  <div class="header-row">
+    <img src="{{ url_for('static', filename='cict_header_logo.jpeg') }}" alt="STI West Negros University">
+    <div class="header-info">
+      <div class="univ-name">STI West Negros University</div>
+      <div class="college-name">College of Information and Communications Technology</div>
+      <div>Burgos Street, Bacolod City,</div>
+      <div>Negros Occidental, Philippines 6100</div>
+      <div>Tel. (034) 4344561 local 143</div>
+    </div>
+  </div>
+
+  <div class="doc-title">CAPSTONE TITLE PROPOSAL FORM</div>
+  <div class="doc-subtitle">INTE1031 – Capstone Project 1</div>
+
+  <!-- ── Info line ── -->
+  <div class="info-line">
+    <span class="field name">Group Name: <span class="val">{{ group.group_name or group.username }}</span></span>
+    <span class="field code">Group Code: <span class="val">{{ group.username }}</span></span>
+    <span class="field date">Date: <span class="val">{{ today }}</span></span>
+  </div>
+
+  <!-- ── Members table ── -->
+  <table class="members-table">
+    <thead>
+      <tr><th>Position</th><th>Name</th><th>Signature</th></tr>
+    </thead>
+    <tbody>
+      {% set positions = ['Project Manager', 'Lead Programmer', 'System Analyst', 'UI/UX Designer', 'Assistant Programmer /System Analyst/Designer'] %}
+      {% for pos in positions %}
+      <tr>
+        <td>{{ pos }}</td>
+        <td>{{ member_map.get(pos, '') }}</td>
+        <td></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- ── Proposal content table ── -->
+  <table class="proposal-table">
+    <tr class="title-row">
+      <td>Proposed Capstone<br>Title #{{ title_number }}</td>
+      <td class="title-value">{{ proposal.title or '' }}</td>
+    </tr>
+    <tr>
+      <td>Research Agenda</td>
+      <td class="value-cell">{{ proposal.research_agenda or '' }}</td>
+    </tr>
+    <tr>
+      <td>Research Gap</td>
+      <td class="value-cell tall">{{ proposal.research_gap or '' }}</td>
+    </tr>
+    <tr>
+      <td>Overview of the Current State of Technology</td>
+      <td class="value-cell tall">{{ proposal.overview or '' }}</td>
+    </tr>
+    <tr>
+      <td>Purpose Statement</td>
+      <td class="value-cell tall">{{ proposal.purpose_statement or '' }}</td>
+    </tr>
+    <tr>
+      <td>Supporting Theories</td>
+      <td class="value-cell tall">{{ proposal.supporting_theories or '' }}</td>
+    </tr>
+    <tr>
+      <td>Supporting Systems/Studies</td>
+      <td class="value-cell tall">{{ proposal.supporting_systems or '' }}</td>
+    </tr>
+    <tr>
+      <td>References</td>
+      <td class="value-cell tall">{{ proposal.references_text or '' }}</td>
+    </tr>
+    <tr>
+      <td>Objectives</td>
+      <td class="value-cell tall">{{ proposal.objectives or '' }}</td>
+    </tr>
+    <tr>
+      <td>Benefits/ Significance of the Study</td>
+      <td class="value-cell tall">{{ proposal.benefits or '' }}</td>
+    </tr>
+    <tr>
+      <td>Scope</td>
+      <td class="value-cell tall">{{ proposal.scope or '' }}</td>
+    </tr>
+    <tr>
+      <td>Limitations</td>
+      <td class="value-cell">{{ proposal.limitations or '' }}</td>
+    </tr>
+    <tr>
+      <td>Target Users</td>
+      <td class="value-cell">{{ proposal.target_users or '' }}</td>
+    </tr>
+    <tr>
+      <td>UN's Sustainable Development Goals (SDGs)</td>
+      <td class="value-cell">{{ proposal.sdgs or '' }}</td>
+    </tr>
+    <tr>
+      <td>How your research will contribute to the field.</td>
+      <td class="value-cell tall">{{ proposal.contribution or '' }}</td>
+    </tr>
+  </table>
+
+</div><!-- /sheet -->
+
+</body>
+</html>

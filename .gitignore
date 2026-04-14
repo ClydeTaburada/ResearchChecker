@@ -11,3 +11,21 @@ venv/
 
 # VS Code
 .vscode/
+
+# Environment & secrets
+.env
+
+# Database
+*.sqlite
+*.db
+
+# Logs
+*.log
+flask_out.txt
+
+# Uploads
+static/uploads/
+
+# Test artifacts
+cookies*.txt
+.pytest_cache/

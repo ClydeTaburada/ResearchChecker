@@ -269,6 +269,11 @@
                   {% if s.comments %}
                   <div class="mt-1 text-muted" style="font-size:.72rem"><i class="bi bi-chat-left-text me-1"></i>{{ s.comments }}</div>
                   {% endif %}
+                  <div class="mt-1">
+                    <a href="{{ url_for('proposal_print', entry_id=s.id) }}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:.65rem;" title="Print / Download PDF" target="_blank">
+                      <i class="bi bi-printer me-1"></i>Print
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>

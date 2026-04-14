@@ -1153,6 +1153,460 @@ def compute_rejection_risk(
     }
 
 
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 1 — Cross-field consistency check
+# ═══════════════════════════════════════════════════════════════════════
+
+def check_field_consistency(
+    title: str, objectives: str, scope: str,
+) -> dict | None:
+    """
+    Detect internal contradictions between the user's own title, objectives,
+    and scope.  Returns a dict with warnings, or None if fields are consistent.
+    Each pair is compared via cosine similarity; a score < 0.40 flags a mismatch.
+    """
+    if not title or not objectives:
+        return None
+
+    t_emb = _get_cached_embedding(title).reshape(1, -1)
+    o_emb = _get_cached_embedding(objectives).reshape(1, -1)
+    t_o_sim = float(cosine_similarity(t_emb, o_emb)[0][0])
+
+    warnings = []
+
+    if t_o_sim < 0.40:
+        warnings.append({
+            "pair": "Title ↔ Objectives",
+            "similarity": round(t_o_sim * 100, 1),
+            "message": (
+                "Your title and objectives appear to describe different topics "
+                f"({round(t_o_sim * 100)}% similarity). Panelists may flag this as inconsistent."
+            ),
+        })
+
+    if scope:
+        s_emb = _get_cached_embedding(scope).reshape(1, -1)
+        t_s_sim = float(cosine_similarity(t_emb, s_emb)[0][0])
+        o_s_sim = float(cosine_similarity(o_emb, s_emb)[0][0])
+
+        if t_s_sim < 0.40:
+            warnings.append({
+                "pair": "Title ↔ Scope",
+                "similarity": round(t_s_sim * 100, 1),
+                "message": (
+                    "Your title and scope seem misaligned "
+                    f"({round(t_s_sim * 100)}% similarity). "
+                    "Make sure the scope directly supports the title's topic."
+                ),
+            })
+        if o_s_sim < 0.40:
+            warnings.append({
+                "pair": "Objectives ↔ Scope",
+                "similarity": round(o_s_sim * 100, 1),
+                "message": (
+                    "Your objectives and scope appear to diverge "
+                    f"({round(o_s_sim * 100)}% similarity). "
+                    "Consider tightening the scope to match what your objectives aim to achieve."
+                ),
+            })
+
+    return {"warnings": warnings, "consistent": len(warnings) == 0} if warnings else None
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 2 — Semantic topic clustering (replaces bigram approach)
+# ═══════════════════════════════════════════════════════════════════════
+
+def cluster_topics(entries: list[dict], threshold: float = 0.70, max_clusters: int = 30) -> list[dict]:
+    """
+    Cluster research titles by embedding similarity using agglomerative
+    clustering.  Returns a list of topic clusters, each with a representative
+    label, count, and sample titles.
+    """
+    if not entries:
+        return []
+
+    titles = [e.get("title") or "" for e in entries]
+    stripped = [_strip_title_filler(t) for t in titles]
+    embs = _batch_get_embeddings(stripped)
+
+    from sklearn.cluster import AgglomerativeClustering
+
+    # distance_threshold = 1 - similarity_threshold
+    clustering = AgglomerativeClustering(
+        n_clusters=None,
+        distance_threshold=1.0 - threshold,
+        metric="cosine",
+        linkage="average",
+    )
+    labels = clustering.fit_predict(embs)
+
+    # Group titles by cluster
+    from collections import defaultdict
+    groups: dict[int, list[int]] = defaultdict(list)
+    for idx, label in enumerate(labels):
+        groups[label].append(idx)
+
+    # Build output: sort by cluster size descending
+    clusters = []
+    for label, indices in sorted(groups.items(), key=lambda x: -len(x[1])):
+        if len(indices) < 2:
+            continue
+        # Pick the shortest title as representative label (usually the cleanest)
+        rep_idx = min(indices, key=lambda i: len(titles[i]))
+        sample = [titles[i] for i in indices[:5]]
+        clusters.append({
+            "topic": _strip_title_filler(titles[rep_idx]).title() or titles[rep_idx],
+            "count": len(indices),
+            "titles": sample,
+        })
+        if len(clusters) >= max_clusters:
+            break
+
+    return clusters
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 3 — Scope overlap detection
+# ═══════════════════════════════════════════════════════════════════════
+
+_SCOPE_KEYWORDS = {
+    "location": [
+        "barangay", "municipality", "city", "province", "school",
+        "university", "college", "campus", "branch", "hospital",
+        "clinic", "office", "company", "department", "region",
+    ],
+    "population": [
+        "student", "students", "teacher", "teachers", "faculty",
+        "employee", "employees", "staff", "resident", "residents",
+        "farmer", "farmers", "patient", "patients", "customer",
+        "customers", "tourist", "tourists", "respondent", "respondents",
+        "grade", "senior", "junior", "elementary",
+    ],
+}
+
+
+def detect_scope_overlaps(
+    proposed_scope: str,
+    entries: list[dict],
+    sim_threshold: float = 0.80,
+) -> list[dict]:
+    """
+    Find existing entries whose scope targets the same location/population
+    as the proposed scope using a combination of keyword extraction and
+    embedding similarity on the scope field alone.
+    Returns list of {title, scope, scope_sim, shared_keywords[]}.
+    """
+    if not proposed_scope or not entries:
+        return []
+
+    entry_scopes = [e.get("scope") or "" for e in entries]
+    non_empty = [(i, s) for i, s in enumerate(entry_scopes) if s.strip()]
+    if not non_empty:
+        return []
+
+    # Embedding similarity on scope field
+    q_emb = _get_cached_embedding(proposed_scope).reshape(1, -1)
+    scope_texts = [s for _, s in non_empty]
+    s_embs = _batch_get_embeddings(scope_texts)
+    sims = cosine_similarity(q_emb, s_embs)[0]
+
+    # Extract scope keywords from proposed scope
+    proposed_lower = proposed_scope.lower()
+    proposed_kws = set()
+    for category, kws in _SCOPE_KEYWORDS.items():
+        for kw in kws:
+            if kw in proposed_lower:
+                proposed_kws.add(kw)
+
+    overlaps = []
+    for j, (orig_idx, scope_text) in enumerate(non_empty):
+        sim = float(sims[j])
+        if sim < sim_threshold:
+            continue
+
+        # Find shared scope keywords
+        entry_lower = scope_text.lower()
+        shared = [kw for kw in proposed_kws if kw in entry_lower]
+
+        overlaps.append({
+            "title": entries[orig_idx].get("title", ""),
+            "scope": scope_text[:200],
+            "scope_sim": round(sim * 100, 1),
+            "shared_keywords": shared,
+        })
+
+    overlaps.sort(key=lambda x: x["scope_sim"], reverse=True)
+    return overlaps[:5]
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 4 — Dynamic word swaps via embeddings
+# ═══════════════════════════════════════════════════════════════════════
+
+def generate_dynamic_word_swaps(
+    proposed_title: str,
+    similar_titles: list[str],
+    all_titles: list[str] | None = None,
+    top_n: int = 5,
+) -> list[dict]:
+    """
+    For each overlapping content word in the proposed title, find the nearest
+    semantically similar word from the broader corpus that does NOT appear in
+    similar titles.  No hardcoded dictionary needed.
+    Returns list of {original, replacement, reason}.
+    """
+    if not similar_titles:
+        return []
+
+    stop = {
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to",
+        "with", "using", "based", "its", "this", "are", "is", "be", "as",
+        "by", "from", "that", "which",
+    }
+
+    similar_text = " ".join(similar_titles).lower()
+    similar_word_set = set(similar_text.split())
+
+    # Extract content words from proposed title
+    proposed_words = []
+    for w in proposed_title.split():
+        clean = w.strip(".,;:!?()'\"").lower()
+        if clean in stop or len(clean) <= 3 or _is_filler_word(clean):
+            continue
+        if clean in similar_text:
+            proposed_words.append(w)
+
+    if not proposed_words:
+        return []
+
+    # Build candidate replacement pool from all titles
+    corpus_titles = all_titles or similar_titles
+    corpus_words = set()
+    for t in corpus_titles:
+        for w in t.lower().split():
+            w = w.strip(".,;:!?()'\"")
+            if w not in stop and len(w) > 3 and not _is_filler_word(w) and w not in similar_word_set:
+                corpus_words.add(w)
+
+    if not corpus_words:
+        return []
+
+    corpus_list = list(corpus_words)
+    corpus_embs = _batch_get_embeddings(corpus_list)
+
+    swaps = []
+    seen = set()
+    for pw in proposed_words[:top_n]:
+        pw_clean = pw.strip(".,;:!?()'\"").lower()
+        if pw_clean in seen:
+            continue
+        seen.add(pw_clean)
+
+        pw_emb = _get_cached_embedding(pw_clean).reshape(1, -1)
+        sims = cosine_similarity(pw_emb, corpus_embs)[0]
+
+        # Find best replacement: similar meaning but not in similar titles
+        best_idx = None
+        best_sim = 0.0
+        for idx in np.argsort(sims)[::-1]:
+            candidate = corpus_list[idx]
+            if candidate == pw_clean:
+                continue
+            if candidate in similar_word_set:
+                continue
+            if sims[idx] < 0.45:
+                break
+            best_idx = idx
+            best_sim = sims[idx]
+            break
+
+        if best_idx is not None:
+            replacement = _smart_title(corpus_list[best_idx])
+            swaps.append({
+                "original": pw,
+                "replacement": replacement,
+                "reason": (
+                    f"'{pw}' appears in similar titles — '{replacement}' is semantically close "
+                    f"({round(best_sim * 100)}% match) but absent from existing entries."
+                ),
+            })
+
+    return swaps
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 5 — Confidence calibration per department
+# ═══════════════════════════════════════════════════════════════════════
+
+def calibrate_thresholds(entries: list[dict]) -> dict:
+    """
+    Compute department-specific similarity statistics so thresholds can be
+    interpreted relative to the baseline.
+    Returns {mean, std, warning_threshold, danger_threshold, n_entries, note}.
+    """
+    if len(entries) < 5:
+        return {
+            "mean": None, "std": None,
+            "warning_threshold": 75.0,
+            "danger_threshold": 90.0,
+            "n_entries": len(entries),
+            "note": "Too few entries to calibrate — using default thresholds.",
+        }
+
+    titles = [_strip_title_filler(e.get("title") or "") for e in entries]
+    embs = _batch_get_embeddings(titles)
+
+    # Compute pairwise similarity for a sample (cap at 200 for speed)
+    sample_size = min(len(embs), 200)
+    sample_embs = embs[:sample_size]
+    pairwise = cosine_similarity(sample_embs)
+
+    # Extract upper triangle (exclude self-comparisons)
+    n = pairwise.shape[0]
+    upper_vals = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            upper_vals.append(pairwise[i][j])
+
+    if not upper_vals:
+        return {
+            "mean": None, "std": None,
+            "warning_threshold": 75.0,
+            "danger_threshold": 90.0,
+            "n_entries": len(entries),
+            "note": "Insufficient data for calibration.",
+        }
+
+    arr = np.array(upper_vals) * 100
+    mean_sim = float(np.mean(arr))
+    std_sim = float(np.std(arr))
+
+    # Dynamic thresholds: mean + 1.5*std for warning, mean + 2.5*std for danger
+    # But never lower than the defaults
+    cal_warning = max(75.0, round(mean_sim + 1.5 * std_sim, 1))
+    cal_danger = max(90.0, round(mean_sim + 2.5 * std_sim, 1))
+
+    note = None
+    if mean_sim > 55:
+        note = (
+            f"This department has naturally high baseline similarity "
+            f"(mean {mean_sim:.0f}%). Titles in {entries[0].get('department_name', 'this dept').split(' – ')[0] if entries else 'this dept'} "
+            f"share more vocabulary than average."
+        )
+
+    return {
+        "mean": round(mean_sim, 1),
+        "std": round(std_sim, 1),
+        "warning_threshold": cal_warning,
+        "danger_threshold": cal_danger,
+        "n_entries": len(entries),
+        "note": note,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 6 — Objective-level duplicate detection
+# ═══════════════════════════════════════════════════════════════════════
+
+def detect_objective_duplicates(
+    proposed_objectives: str,
+    results: list[dict],
+    obj_threshold: float = 0.85,
+    title_ceiling: float = 0.75,
+) -> list[dict]:
+    """
+    Find entries where the title looks different but the objectives are
+    nearly identical — potential reframings of the same research question.
+    Only flags entries whose title similarity is BELOW title_ceiling but
+    whose objective similarity is ABOVE obj_threshold.
+    Returns list of {title, obj_sim, title_sim, message}.
+    """
+    if not proposed_objectives or not results:
+        return []
+
+    # Filter to entries that have objective similarity data
+    candidates = [
+        r for r in results
+        if r.get("obj_sim") is not None
+        and r.get("title_sim") is not None
+        and r["title_sim"] < title_ceiling * 100
+        and r["obj_sim"] >= obj_threshold * 100
+    ]
+
+    duplicates = []
+    for r in candidates:
+        duplicates.append({
+            "title": r["title"],
+            "obj_sim": r["obj_sim"],
+            "title_sim": r["title_sim"],
+            "message": (
+                f"Different title ({r['title_sim']:.0f}% match) but nearly identical "
+                f"objectives ({r['obj_sim']:.0f}% match). This may be a reframing of "
+                "the same research question — panelists could flag it."
+            ),
+        })
+
+    duplicates.sort(key=lambda x: x["obj_sim"], reverse=True)
+    return duplicates[:5]
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  FEATURE 7 — Rejection reason pattern mining
+# ═══════════════════════════════════════════════════════════════════════
+
+def mine_rejection_reasons(rejected_entries: list[dict], top_n: int = 5) -> list[dict]:
+    """
+    Extract the most common rejection reason phrases from stored comments/reasons.
+    Uses simple n-gram frequency for transparency (not a black box).
+    Returns list of {reason, count, example_titles[]}.
+    """
+    if not rejected_entries:
+        return []
+
+    # Common rejection reason phrases to look for
+    REASON_PATTERNS = [
+        ("too broad", ["broad", "too broad", "vague", "not specific"]),
+        ("lack of novelty", ["novelty", "already done", "already exists", "not new", "not novel", "duplicate"]),
+        ("weak methodology", ["methodology", "method", "technique", "approach is weak"]),
+        ("scope too narrow", ["too narrow", "limited scope", "narrow"]),
+        ("not feasible", ["feasible", "not feasible", "infeasible", "unrealistic"]),
+        ("similar to existing", ["similar", "same as", "overlap", "existing"]),
+        ("incomplete proposal", ["incomplete", "missing", "not complete", "lacking"]),
+        ("not aligned with agenda", ["agenda", "not aligned", "alignment", "relevance"]),
+        ("poor title construction", ["title", "rephrase", "reword", "rename"]),
+        ("ethical concerns", ["ethical", "ethics", "privacy", "consent"]),
+    ]
+
+    reason_counts: dict[str, dict] = {}
+
+    for entry in rejected_entries:
+        comments = (entry.get("comments") or entry.get("rejection_reason") or "").lower()
+        if not comments:
+            continue
+        title = entry.get("title", "")
+
+        for label, triggers in REASON_PATTERNS:
+            if any(t in comments for t in triggers):
+                if label not in reason_counts:
+                    reason_counts[label] = {"count": 0, "titles": []}
+                reason_counts[label]["count"] += 1
+                if len(reason_counts[label]["titles"]) < 3:
+                    reason_counts[label]["titles"].append(title)
+
+    # Sort by frequency
+    results = [
+        {
+            "reason": label.title(),
+            "count": data["count"],
+            "example_titles": data["titles"],
+        }
+        for label, data in sorted(reason_counts.items(), key=lambda x: -x[1]["count"])
+    ]
+
+    return results[:top_n]
+
+
 def analyze(
     proposed_title: str,
     proposed_objectives: str,
@@ -1263,10 +1717,28 @@ def analyze(
         proposed_objectives, all_existing_titles, rejected_titles,
     )
 
-    # Word swaps — specific phrase replacements (generated for any similarity level)
-    word_swaps = generate_word_swaps(
-        proposed_title, top_similar_titles, dept_name,
+    # Word swaps — try dynamic embedding-based swaps first, fall back to dictionary
+    word_swaps = generate_dynamic_word_swaps(
+        proposed_title, top_similar_titles, all_existing_titles,
     )
+    if not word_swaps:
+        word_swaps = generate_word_swaps(
+            proposed_title, top_similar_titles, dept_name,
+        )
+
+    # ── NEW: Feature 1 — Cross-field consistency check ───────────────
+    consistency = check_field_consistency(
+        proposed_title, proposed_objectives, proposed_scope,
+    )
+
+    # ── NEW: Feature 3 — Scope overlap detection ────────────────────
+    scope_overlaps = detect_scope_overlaps(proposed_scope, entries)
+
+    # ── NEW: Feature 5 — Confidence calibration per dept ─────────────
+    calibration = calibrate_thresholds(entries)
+
+    # ── NEW: Feature 6 — Objective-level duplicate detection ─────────
+    obj_duplicates = detect_objective_duplicates(proposed_objectives, results)
 
     return {
         "query": {
@@ -1280,4 +1752,8 @@ def analyze(
         "agenda_alignment": agenda_alignment,
         "title_recommendations": title_recommendations,
         "word_swaps": word_swaps,
+        "consistency": consistency,
+        "scope_overlaps": scope_overlaps,
+        "calibration": calibration,
+        "obj_duplicates": obj_duplicates,
     }
