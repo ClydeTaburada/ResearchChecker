@@ -17,6 +17,11 @@ from flask_limiter.util import get_remote_address
 
 from config import Config
 from database.db import init_db
+from ui_meta import (
+    abbreviate_program_name,
+    get_program_badge_class,
+    get_status_meta,
+)
 
 # ── Route modules ────────────────────────────────────────────────────
 from routes.auth import register_auth_routes
@@ -52,6 +57,18 @@ def create_app(config_class=Config):
         except Exception:
             return []
 
+    @app.template_filter("program_abbr")
+    def program_abbr_filter(value):
+        return abbreviate_program_name(value)
+
+    @app.template_filter("program_badge_class")
+    def program_badge_class_filter(value):
+        return get_program_badge_class(value)
+
+    @app.template_filter("status_meta")
+    def status_meta_filter(value):
+        return get_status_meta(value)
+
     # ── Database ─────────────────────────────────────────────────────
     with app.app_context():
         init_db()
@@ -76,4 +93,4 @@ if os.environ.get("FLASK_TESTING") != "1":
     app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000, use_reloader=False)
+    app.run(debug=True, port=5000, use_reloader=True)

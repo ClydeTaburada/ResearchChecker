@@ -1,0 +1,35 @@
+{% macro app_nav(brand_endpoint, role_label='', role_badge_class='bg-light text-primary', nav_class='navbar-dark bg-primary shadow-sm') -%}
+<nav class="navbar navbar-expand-lg {{ nav_class }}">
+  <div class="container-fluid px-4">
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for(brand_endpoint) }}">
+      <i class="bi bi-search-heart-fill fs-4"></i>
+      <span>ResearchCheck</span>
+      {% if role_label %}
+      <span class="badge {{ role_badge_class }} ms-1 small">{{ role_label }}</span>
+      {% endif %}
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      {{ caller() }}
+    </div>
+  </div>
+</nav>
+{%- endmacro %}
+
+{% macro program_chip(program_name, extra_classes='') -%}
+  {% if program_name %}
+  <span class="badge program-pill {{ program_name | program_badge_class }} {{ extra_classes | trim }}">{{ program_name | program_abbr }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro status_badge(status, extra_classes='') -%}
+  {% set meta = status | status_meta %}
+  <span class="badge {{ meta.badge_class }} {{ extra_classes | trim }}"><i class="bi {{ meta.icon }} me-1"></i>{{ meta.label }}</span>
+{%- endmacro %}
+
+{% macro status_pill(status, extra_classes='') -%}
+  {% set meta = status | status_meta %}
+  <span class="badge {{ meta.pill_class }} {{ extra_classes | trim }}">{{ meta.label }}</span>
+{%- endmacro %}

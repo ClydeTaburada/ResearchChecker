@@ -1,51 +1,39 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ResearchCheck – Admin Dashboard</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+{% extends "base.html" %}
+{% from "macros/ui.html" import app_nav with context %}
+
+{% block title %}ResearchCheck – Admin Dashboard{% endblock %}
+
+{% block extra_head %}
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
-</head>
-<body>
+{% endblock %}
 
-<!-- Navbar -->
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
-  <div class="container-fluid px-4">
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('admin') }}">
-      <i class="bi bi-search-heart-fill fs-4"></i>
-      <span>ResearchCheck</span>
-      <span class="badge bg-accent text-dark ms-1 small">Admin</span>
+{% block navbar %}
+{% call app_nav('admin', 'Admin', 'bg-accent text-dark') %}
+  <div class="d-flex align-items-stretch align-items-lg-center flex-column flex-lg-row gap-2 ms-auto">
+    <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
+      <i class="bi bi-shield-fill text-warning me-1"></i>
+      {{ user.username }} &ndash; {{ (user.department_name or 'All').split(' – ')[0] }}
+    </span>
+    <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-bar-chart me-1"></i>Analytics
     </a>
-    <div class="d-flex align-items-center gap-2 ms-auto">
-      <span class="badge bg-light text-dark px-3 py-2 rounded-3 small">
-        <i class="bi bi-shield-fill text-warning me-1"></i>
-        {{ user.username }} &ndash; {{ (user.department_name or 'All').split(' \u2013 ')[0] }}
-      </span>
-      <a href="{{ url_for('analytics') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-bar-chart me-1"></i>Analytics
-      </a>
-      <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-clock-history me-1"></i>Log
-      </a>
-      <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-search me-1"></i>Run Check
-      </a>
-      <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-person-circle me-1"></i>Profile
-      </a>
-      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-box-arrow-right me-1"></i>Logout
-      </a>
-    </div>
+    <a href="{{ url_for('activity_log') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-clock-history me-1"></i>Log
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-search me-1"></i>Run Check
+    </a>
+    <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-person-circle me-1"></i>Profile
+    </a>
+    <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-box-arrow-right me-1"></i>Logout
+    </a>
   </div>
-</nav>
+{% endcall %}
+{% endblock %}
 
+{% block content %}
 <div class="container-fluid px-4 py-4">
 
   <!-- Flash Messages -->
@@ -112,10 +100,10 @@
   {% if user.role == 'admin' %}
   <div class="mb-3 d-flex gap-2 flex-wrap align-items-center">
     <span class="text-muted small fw-semibold">Filter by Dept:</span>
-    <a href="{{ url_for('admin') }}" class="btn btn-sm {% if not current_dept_id %}btn-dark{% else %}btn-outline-dark{% endif %}">All</a>
+    <a href="{{ url_for('admin') }}" class="btn btn-sm {% if not current_dept_id %}btn-primary{% else %}btn-outline-primary{% endif %}">All</a>
     {% for dept in departments %}
     <a href="{{ url_for('admin', department_id=dept.id) }}"
-       class="btn btn-sm {% if dept.id == current_dept_id %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+       class="btn btn-sm {% if dept.id == current_dept_id %}btn-primary{% else %}btn-outline-primary{% endif %}">
       {{ dept.name.split(' – ')[0] }}
     </a>
     {% endfor %}
@@ -123,22 +111,22 @@
   {% endif %}
 
   <!-- Inline Stats Row -->
-  <div class="d-flex flex-wrap gap-3 mb-4">
-    <div class="card border-0 bg-primary bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
-      <div class="fs-4 fw-bold text-primary">{{ entries | length }}</div>
-      <div class="text-muted small">Total</div>
+  <div class="d-flex flex-wrap gap-2 mb-4">
+    <div class="stat-pill">
+      <div class="sn">{{ entries | length }}</div>
+      <div class="sl">Total</div>
     </div>
-    <div class="card border-0 bg-success bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
-      <div class="fs-4 fw-bold text-success">{{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}</div>
-      <div class="text-muted small">Approved</div>
+    <div class="stat-pill">
+      <div class="sn" style="color:#198754">{{ entries | selectattr('status', 'equalto', 'Approved') | list | length }}</div>
+      <div class="sl">Approved</div>
     </div>
-    <div class="card border-0 bg-danger bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
-      <div class="fs-4 fw-bold text-danger">{{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}</div>
-      <div class="text-muted small">Rejected</div>
+    <div class="stat-pill">
+      <div class="sn" style="color:#dc3545">{{ entries | selectattr('status', 'equalto', 'Rejected') | list | length }}</div>
+      <div class="sl">Rejected</div>
     </div>
-    <div class="card border-0 bg-info bg-opacity-10 rounded-3 px-3 py-2 text-center" style="min-width:110px">
-      <div class="fs-4 fw-bold text-info">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
-      <div class="text-muted small">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
+    <div class="stat-pill">
+      <div class="sn" style="color:var(--rc-primary)">{{ programs | length if user.role == 'dept_admin' else departments | length }}</div>
+      <div class="sl">{{ 'Programs' if user.role == 'dept_admin' else 'Departments' }}</div>
     </div>
   </div>
 
@@ -168,7 +156,7 @@
                 <option value="">All Programs</option>
                 {% set progs = entries | map(attribute='program_name') | select | unique | sort %}
                 {% for p in progs %}
-                  <option value="{{ p }}">{{ p }}</option>
+                  <option value="{{ p | program_abbr }}">{{ p | program_abbr }}</option>
                 {% endfor %}
               </select>
             </div>
@@ -178,7 +166,7 @@
               <select id="filterProgram" class="form-select form-select-sm">
                 <option value="">All Programs</option>
                 {% for prog in programs %}
-                  <option value="{{ prog.name }}">{{ prog.name }}</option>
+                  <option value="{{ prog.name | program_abbr }}">{{ prog.name | program_abbr }}</option>
                 {% endfor %}
               </select>
             </div>
@@ -225,7 +213,11 @@
                 </td>
                 <td><span class="badge bg-secondary">{{ entry.year }}</span></td>
                 <td><span class="badge bg-primary bg-opacity-75 text-wrap">{{ (entry.department_name or '—').split(' – ')[0] }}</span></td>
-                <td><span class="badge bg-info bg-opacity-75 text-dark text-wrap">{{ entry.program_name or '—' }}</span></td>
+                <td>
+                  {% if entry.program_name %}
+                  <span class="badge program-pill {{ entry.program_name | program_badge_class }} text-wrap">{{ entry.program_name | program_abbr }}</span>
+                  {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
                 <td>
                   {% if entry.status == 'Approved' %}
                     <span class="badge bg-success">Approved</span>
@@ -391,7 +383,7 @@
           <div class="mb-3">
             <label class="form-label fw-semibold">Program Name <span class="text-danger">*</span></label>
             <input type="text" class="form-control" name="name"
-                   placeholder="e.g., Bachelor of Science in Computer Science" required />
+                   placeholder="e.g., BSCS" required />
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">Department <span class="text-danger">*</span></label>
@@ -472,7 +464,7 @@
               <td class="text-center">
                 <div class="d-flex gap-1 justify-content-center">
                   {% if u.role == 'coordinator' %}
-                  <button class="btn btn-sm btn-outline-info"
+                    <button class="btn btn-sm btn-outline-primary"
                           data-bs-toggle="modal" data-bs-target="#assignCoordProgramsModal"
                           data-coord-id="{{ u.id }}"
                           data-coord-username="{{ u.username }}"
@@ -510,7 +502,7 @@
   </div>
   <div class="col-lg-4">
     <div class="card border-0 shadow-sm rounded-3">
-      <div class="card-header bg-info text-white rounded-top-3 py-3 px-4">
+      <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4">
         <h6 class="mb-0 fw-semibold">
           <i class="bi bi-person-plus-fill me-2"></i>
           {% if user.role == 'admin' %}Create Account{% else %}Create Account{% endif %}
@@ -558,7 +550,7 @@
           </div>
           <input type="hidden" name="department_id" value="{{ user.department_id }}">
           {% endif %}
-          <button type="submit" class="btn btn-info w-100 fw-semibold text-white">
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">
             <i class="bi bi-person-plus-fill me-1"></i>Create Account
           </button>
         </form>
@@ -574,7 +566,7 @@
 <div class="modal fade" id="assignCoordProgramsModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content rounded-3 border-0 shadow">
-      <div class="modal-header bg-info text-white rounded-top-3">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-diagram-3-fill me-2"></i>Assign Programs</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -583,7 +575,7 @@
         <div class="modal-body p-4">
           <p class="text-muted small mb-3">
             Coordinator: <strong id="assignCoordTitle"></strong><br>
-            <span class="text-info small">Leaving all unchecked means the coordinator can see all programs in their department.</span>
+            <span class="text-primary small">Leaving all unchecked means the coordinator can see all programs in their department.</span>
           </p>
           <div class="d-flex flex-column gap-2">
             {% for p in all_programs %}
@@ -599,7 +591,7 @@
         </div>
         <div class="modal-footer border-0 px-4 pb-4 pt-0">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-info fw-semibold text-white"><i class="bi bi-check2-circle me-1"></i>Save Programs</button>
+          <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-check2-circle me-1"></i>Save Programs</button>
         </div>
       </form>
     </div>
@@ -610,7 +602,7 @@
 <div class="modal fade" id="resetPwModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content rounded-3 border-0 shadow">
-      <div class="modal-header bg-secondary text-white rounded-top-3">
+      <div class="modal-header bg-primary text-white rounded-top-3">
         <h5 class="modal-title fw-semibold"><i class="bi bi-key-fill me-2"></i>Reset Password</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -623,7 +615,7 @@
         </div>
         <div class="modal-footer border-0 px-4 pb-4 pt-0">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-secondary fw-semibold"><i class="bi bi-key me-1"></i>Reset Password</button>
+          <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-key me-1"></i>Reset Password</button>
         </div>
       </form>
     </div>
@@ -791,7 +783,9 @@
   <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+{% endblock %}
+
+{% block extra_scripts %}
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
@@ -921,5 +915,4 @@
   }
 
 </script>
-</body>
-</html>
+{% endblock %}

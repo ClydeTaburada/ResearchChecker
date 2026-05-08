@@ -11,6 +11,8 @@ import threading
 from contextlib import contextmanager
 from werkzeug.security import generate_password_hash
 
+from ui_meta import STATUS_DRAFT, STATUS_UNDER_REVIEW
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "db.sqlite")
 DATASET_PATH = os.path.join(os.path.dirname(BASE_DIR), "dataset.json")
@@ -89,6 +91,12 @@ def init_db():
                 FOREIGN KEY (program_id)    REFERENCES programs(id)    ON DELETE SET NULL
             )
             """
+        )
+
+        # Normalize legacy review rows to the current workflow status.
+        cur.execute(
+            "UPDATE research SET status=? WHERE status='Pending'",
+            (STATUS_UNDER_REVIEW,),
         )
 
         # ── Users ────────────────────────────────────────────────────────
@@ -209,6 +217,43 @@ def init_db():
                 sent_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
                 FOREIGN KEY (research_id) REFERENCES research(id) ON DELETE CASCADE,
                 FOREIGN KEY (sender_id)   REFERENCES users(id)    ON DELETE SET NULL
+            )
+            """
+        )
+
+        # ── Panel votes (one vote per panelist per proposal) ────────────
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS panel_votes (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                research_id      INTEGER NOT NULL,
+                panelist_id      INTEGER NOT NULL,
+                vote             TEXT    NOT NULL CHECK (vote IN ('Approved', 'Rejected')),
+                comment          TEXT,
+                rejection_reason TEXT,
+                created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+                updated_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+                FOREIGN KEY (research_id) REFERENCES research(id) ON DELETE CASCADE,
+                FOREIGN KEY (panelist_id) REFERENCES users(id)    ON DELETE CASCADE,
+                UNIQUE (research_id, panelist_id)
+            )
+            """
+        )
+
+        # ── Chairman notifications for live panel decisions ─────────────
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS panel_notifications (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id     INTEGER NOT NULL,
+                group_id    INTEGER NOT NULL,
+                research_id INTEGER NOT NULL,
+                message     TEXT    NOT NULL,
+                seen        INTEGER NOT NULL DEFAULT 0,
+                created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+                FOREIGN KEY (user_id)     REFERENCES users(id)    ON DELETE CASCADE,
+                FOREIGN KEY (group_id)    REFERENCES users(id)    ON DELETE CASCADE,
+                FOREIGN KEY (research_id) REFERENCES research(id) ON DELETE CASCADE
             )
             """
         )
@@ -1040,7 +1085,7 @@ def set_research_status(entry_id: int, status: str):
         invalidate_research_cache()
 
 
-def set_rejection_reason(entry_id: int, reason: str):
+def set_rejection_reason(entry_id: int, reason: str | None):
     """Store the structured rejection reason for a research proposal."""
     with get_db() as conn:
         cur = conn.cursor()
@@ -1070,17 +1115,37 @@ def assign_group_panelists(group_id: int, chairman_id: int | None, member_ids: l
     with get_db() as conn:
         cur = conn.cursor()
         cur.execute("DELETE FROM group_panelists WHERE group_id=?", (group_id,))
+        assigned_ids: list[int] = []
         if chairman_id:
+            assigned_ids.append(chairman_id)
             cur.execute(
                 "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,'chairman')",
                 (group_id, chairman_id),
             )
         for pid in member_ids:
             if pid != chairman_id:
+                assigned_ids.append(pid)
                 cur.execute(
                     "INSERT OR IGNORE INTO group_panelists (group_id, panelist_id, role) VALUES (?,?,'member')",
                     (group_id, pid),
                 )
+
+        # Drop stale votes from panelists no longer assigned to this group.
+        if assigned_ids:
+            placeholders = ",".join("?" for _ in assigned_ids)
+            cur.execute(
+                f"""
+                DELETE FROM panel_votes
+                WHERE research_id IN (SELECT id FROM research WHERE submitted_by=?)
+                  AND panelist_id NOT IN ({placeholders})
+                """,
+                (group_id, *assigned_ids),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM panel_votes WHERE research_id IN (SELECT id FROM research WHERE submitted_by=?)",
+                (group_id,),
+            )
         conn.commit()
 
 
@@ -1094,12 +1159,156 @@ def get_group_panelists(group_id: int) -> list[dict]:
             FROM group_panelists gp
             JOIN users u ON gp.panelist_id = u.id
             WHERE gp.group_id = ?
-            ORDER BY gp.role DESC, u.username
+            ORDER BY CASE gp.role WHEN 'chairman' THEN 0 ELSE 1 END,
+                     COALESCE(NULLIF(u.full_name, ''), u.username)
             """,
             (group_id,),
         )
         rows = [dict(r) for r in cur.fetchall()]
         return rows
+
+
+def get_group_chairman(group_id: int) -> dict | None:
+    """Return the chairman assigned to a group, if any."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT gp.panelist_id, gp.role, u.username, u.full_name, u.avatar
+            FROM group_panelists gp
+            JOIN users u ON gp.panelist_id = u.id
+            WHERE gp.group_id = ? AND gp.role = 'chairman'
+            LIMIT 1
+            """,
+            (group_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def save_panel_vote(
+    research_id: int,
+    panelist_id: int,
+    vote: str,
+    comment: str = "",
+    rejection_reason: str | None = None,
+):
+    """Create or update a panelist vote for a proposal."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id FROM panel_votes WHERE research_id=? AND panelist_id=?",
+            (research_id, panelist_id),
+        )
+        existing = cur.fetchone()
+        payload = (vote, comment or None, rejection_reason, research_id, panelist_id)
+        if existing:
+            cur.execute(
+                """
+                UPDATE panel_votes
+                SET vote=?, comment=?, rejection_reason=?,
+                    updated_at=datetime('now', 'localtime')
+                WHERE research_id=? AND panelist_id=?
+                """,
+                payload,
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO panel_votes (research_id, panelist_id, vote, comment, rejection_reason)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (research_id, panelist_id, vote, comment or None, rejection_reason),
+            )
+        conn.commit()
+
+
+def get_panel_votes_for_research(research_id: int) -> list[dict]:
+    """Return recorded panel votes for a proposal, including panel role metadata."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT pv.panelist_id, pv.vote, pv.comment, pv.rejection_reason,
+                   pv.created_at, pv.updated_at,
+                   u.username, u.full_name, u.avatar,
+                   COALESCE(gp.role, 'member') AS panel_role
+            FROM panel_votes pv
+            JOIN users u ON pv.panelist_id = u.id
+            LEFT JOIN research r ON r.id = pv.research_id
+            LEFT JOIN group_panelists gp
+                   ON gp.group_id = r.submitted_by AND gp.panelist_id = pv.panelist_id
+            WHERE pv.research_id = ?
+            ORDER BY CASE COALESCE(gp.role, 'member') WHEN 'chairman' THEN 0 ELSE 1 END,
+                     COALESCE(NULLIF(u.full_name, ''), u.username),
+                     pv.id
+            """,
+            (research_id,),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+def get_panel_vote_counts(research_id: int) -> dict[str, int]:
+    """Count approve and reject votes for a proposal."""
+    counts = {"Approved": 0, "Rejected": 0}
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT vote, COUNT(*) AS cnt FROM panel_votes WHERE research_id=? GROUP BY vote",
+            (research_id,),
+        )
+        for row in cur.fetchall():
+            counts[row[0]] = row[1]
+    return counts
+
+
+def add_panel_notification(user_id: int, group_id: int, research_id: int, message: str):
+    """Queue a notification for a panelist, typically the chairman."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO panel_notifications (user_id, group_id, research_id, message)
+            VALUES (?, ?, ?, ?)
+            """,
+            (user_id, group_id, research_id, message),
+        )
+        conn.commit()
+
+
+def get_unread_panel_notifications(user_id: int, limit: int = 20) -> list[dict]:
+    """Return unread panel notifications for a user in oldest-first order."""
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT pn.id, pn.user_id, pn.group_id, pn.research_id, pn.message, pn.created_at,
+                   r.title AS research_title,
+                   u.group_name, u.username AS group_username
+            FROM panel_notifications pn
+            LEFT JOIN research r ON r.id = pn.research_id
+            LEFT JOIN users u ON u.id = pn.group_id
+            WHERE pn.user_id = ? AND pn.seen = 0
+            ORDER BY pn.id ASC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+def mark_panel_notifications_seen(user_id: int, notification_ids: list[int]):
+    """Mark the given panel notifications as seen for a user."""
+    if not notification_ids:
+        return
+    placeholders = ",".join("?" for _ in notification_ids)
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            f"UPDATE panel_notifications SET seen=1 WHERE user_id=? AND id IN ({placeholders})",
+            (user_id, *notification_ids),
+        )
+        conn.commit()
 
 
 def get_assigned_groups_for_panelist(panelist_id: int) -> list[dict]:
@@ -1245,23 +1454,23 @@ def get_approved_proposal_by_group(group_id: int) -> dict | None:
 
 
 def submit_group_for_review(group_id: int):
-    """Promote all Draft proposals for a group to Pending (submit for panel review)."""
+    """Promote all Draft proposals for a group to Under Review."""
     with get_db() as conn:
         cur = conn.cursor()
         cur.execute(
-            "UPDATE research SET status='Pending' WHERE submitted_by=? AND status='Draft'",
-            (group_id,),
+            "UPDATE research SET status=? WHERE submitted_by=? AND status=?",
+            (STATUS_UNDER_REVIEW, group_id, STATUS_DRAFT),
         )
         conn.commit()
 
 
-def get_pending_count_by_group(group_id: int) -> int:
-    """Count Pending proposals for a group."""
+def get_under_review_count_by_group(group_id: int) -> int:
+    """Count proposals that are currently under review for a group."""
     with get_db() as conn:
         cur = conn.cursor()
         cur.execute(
-            "SELECT COUNT(*) FROM research WHERE submitted_by=? AND status='Pending'",
-            (group_id,),
+            "SELECT COUNT(*) FROM research WHERE submitted_by=? AND status=?",
+            (group_id, STATUS_UNDER_REVIEW),
         )
         count = cur.fetchone()[0]
         return count
@@ -1518,7 +1727,7 @@ def get_analytics_summary(dept_id: int | None = None) -> dict:
         total      = count()
         approved   = count("AND r.status='Approved'")
         rejected   = count("AND r.status='Rejected'")
-        pending    = count("AND r.status='Pending'")
+        under_review = count(f"AND r.status='{STATUS_UNDER_REVIEW}'")
         draft      = count("AND r.status='Draft'")
 
         # Submissions per program
@@ -1555,7 +1764,7 @@ def get_analytics_summary(dept_id: int | None = None) -> dict:
 
         return {
             "total": total, "approved": approved, "rejected": rejected,
-            "pending": pending, "draft": draft,
+            "under_review": under_review, "draft": draft,
             "by_program": by_program, "by_year": by_year,
             "group_count": group_count,
         }

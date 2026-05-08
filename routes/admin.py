@@ -139,8 +139,13 @@ def register_admin_routes(app):
             flash("Access denied. You can only edit entries in your department.", "danger")
             return redirect(url_for("admin"))
 
-        departments = get_all_dept_objects()
-        programs = get_all_programs(entry.get("department_id")) if entry.get("department_id") else []
+        if user["role"] == "dept_admin":
+            dept_id = user.get("department_id")
+            departments = [get_dept_by_id(dept_id)] if dept_id else []
+            programs = get_all_programs(dept_id) if dept_id else []
+        else:
+            departments = get_all_dept_objects()
+            programs = get_all_programs(entry.get("department_id")) if entry.get("department_id") else []
 
         if request.method == "POST":
             title = request.form.get("title", "").strip()
@@ -165,8 +170,19 @@ def register_admin_routes(app):
                     "edit.html", entry=entry, user=user, departments=departments, programs=programs
                 )
 
-            dept_id = int(dept_id_str) if dept_id_str else None
+            if user["role"] == "dept_admin":
+                dept_id = user.get("department_id")
+            else:
+                dept_id = int(dept_id_str) if dept_id_str else None
             prog_id = int(prog_id_str) if prog_id_str else None
+
+            if prog_id is not None:
+                program = get_program_by_id(prog_id)
+                if not program or program["department_id"] != dept_id:
+                    flash("Selected program does not belong to the chosen department.", "danger")
+                    return render_template(
+                        "edit.html", entry=entry, user=user, departments=departments, programs=programs
+                    )
 
             update_research(entry_id, title, objectives, scope, year, status, dept_id, prog_id)
             flash("Research entry updated successfully.", "success")

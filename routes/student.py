@@ -14,8 +14,8 @@ from database.db import (
     get_submissions_by_group, count_submissions_by_group,
     submit_research, update_proposal_comment, update_proposal_details,
     update_group_profile, get_group_panelists, get_panelists_by_dept,
-    submit_group_for_review, get_pending_count_by_group,
-    get_proposal_messages, get_deadline_by_dept,
+    submit_group_for_review,
+    get_proposal_messages,
     log_check, log_activity, get_rejected_research,
     resubmit_proposal, get_approved_proposal_by_group,
 )
@@ -175,7 +175,7 @@ def register_student_routes(app):
         log_activity(user["id"], "student", "Submitted for review",
                      target=user.get("group_name") or user["username"],
                      dept_id=user.get("department_id"))
-        flash("All 3 proposals have been submitted for panel review!", "success")
+        flash("All 3 proposals are now under review!", "success")
         return redirect(url_for("index"))
 
     @app.route("/proposal/<int:research_id>/resubmit", methods=["GET", "POST"])
@@ -323,7 +323,6 @@ def register_student_routes(app):
             member_positions=member_positions,
             active_tab=active_tab,
             now=date.today().strftime("%B %d, %Y"),
-            deadline=get_deadline_by_dept(user.get("department_id")),
         )
 
     @app.route("/group/update-profile", methods=["POST"])

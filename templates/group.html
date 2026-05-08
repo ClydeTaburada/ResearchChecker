@@ -1,44 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ResearchCheck – Group Management</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+{% extends "base.html" %}
+{% from "macros/ui.html" import app_nav, status_badge with context %}
+
+{% block title %}ResearchCheck – Group Management{% endblock %}
+
+{% block extra_head %}
   <style>
-    /* ── hero ── */
-    .group-hero {
-      background: #fff;
-      color:#212529; border-radius:1rem; padding:2rem 2.25rem;
-      position:relative; border-left:5px solid #0d6efd;
-    }
-    .group-hero::before { display:none; }
-    .group-hero > * { position:relative; }
-    .stat-pill {
-      background:#f0f4ff; border:1px solid #d0dcff;
-      border-radius:.75rem; padding:.55rem 1rem; min-width:82px; text-align:center;
-    }
-    .stat-pill .sn { font-size:1.35rem; font-weight:700; line-height:1.1; color:#0d6efd; }
-    .stat-pill .sl { font-size:.66rem; color:#6c757d; text-transform:uppercase; letter-spacing:.04em; }
-
-    /* ── side nav ── */
-    .side-nav .nav-link {
-      display:flex; align-items:center; gap:.6rem;
-      padding:.6rem 1rem; border-radius:.5rem; color:#495057;
-      font-weight:500; font-size:.88rem; transition:background .15s,color .15s;
-    }
-    .side-nav .nav-link:hover { background:#eef2ff; color:#0d6efd; }
-    .side-nav .nav-link.active { background:#0d6efd; color:#fff !important; box-shadow:0 4px 10px rgba(13,110,253,.3); }
-    .side-nav .nav-link .bi { font-size:.95rem; }
-
-    /* ── deadline card ── */
-    .deadline-card { background:linear-gradient(135deg,#fff8e1,#fff3cd); border-left:4px solid #ffc107 !important; }
-
     /* ── progress stepper ── */
     .proposal-steps { display:flex; margin-bottom:1.5rem; }
     .proposal-step {
@@ -50,7 +16,7 @@
       top:21px; height:3px; background:#dee2e6; z-index:0;
     }
     .proposal-step.ps-done+.proposal-step::before { background:#198754; }
-    .proposal-step.ps-active+.proposal-step::before { background:linear-gradient(to right,#0d6efd,#dee2e6); }
+    .proposal-step.ps-active+.proposal-step::before { background:linear-gradient(to right,var(--rc-primary),#dee2e6); }
     .step-dot {
       width:42px; height:42px; border-radius:50%;
       display:flex; align-items:center; justify-content:center;
@@ -58,39 +24,22 @@
       border:3px solid #dee2e6; background:#fff; color:#adb5bd; transition:all .2s;
     }
     .proposal-step.ps-done   .step-dot { background:#198754; border-color:#198754; color:#fff; }
-    .proposal-step.ps-active .step-dot { background:#0d6efd; border-color:#0d6efd; color:#fff; box-shadow:0 0 0 5px rgba(13,110,253,.15); }
-    .proposal-step.ps-pending  .step-dot { background:#fff8e1; border-color:#ffc107; color:#856404; }
+    .proposal-step.ps-active .step-dot { background:var(--rc-primary); border-color:var(--rc-primary); color:#fff; box-shadow:0 0 0 5px rgba(47,57,180,.15); }
+    .proposal-step.ps-review   .step-dot { background:#fffdf1; border-color:var(--rc-accent); color:#6b6100; }
     .proposal-step.ps-rejected .step-dot { background:#fff5f5; border-color:#dc3545; color:#dc3545; }
     .proposal-step.ps-empty  .step-dot { opacity:.45; }
     .step-lbl { font-size:.68rem; font-weight:600; margin-top:.35rem; color:#6c757d; text-align:center; }
-    .proposal-step.ps-active  .step-lbl { color:#0d6efd; }
+    .proposal-step.ps-active  .step-lbl { color:var(--rc-primary); }
     .proposal-step.ps-done    .step-lbl { color:#198754; }
     .proposal-step.ps-rejected .step-lbl { color:#dc3545; }
-    .proposal-step.ps-pending  .step-lbl { color:#856404; }
+    .proposal-step.ps-review   .step-lbl { color:#6b6100; }
 
     /* ── proposal card ── */
     .pcard { border:none !important; border-radius:1rem !important; overflow:hidden; }
     .pcard-accent { height:5px; background:#dee2e6; }
     .pcard.pc-approved .pcard-accent { background:#198754; }
     .pcard.pc-rejected .pcard-accent { background:#dc3545; }
-    .pcard.pc-pending  .pcard-accent { background:#ffc107; }
-
-    /* ── detail section ── */
-    .dsec {
-      background:#f8f9fc; border:1px solid #e9ecef;
-      border-radius:.65rem; padding:.9rem 1.1rem;
-    }
-    .dsec-lbl {
-      font-size:.7rem; font-weight:700; text-transform:uppercase;
-      letter-spacing:.05em; color:#6c757d; margin-bottom:.4rem;
-      display:flex; align-items:center; gap:.3rem;
-    }
-    .dsec-empty { color:#ced4da; font-style:italic; font-size:.83rem; }
-    .preserve-lines { white-space:pre-wrap; }
-
-    /* ── chat ── */
-    .bubble-in  { background:#f0f4ff; border:1px solid #d0dcff; }
-    .bubble-out { background:#0d6efd; color:#fff; }
+    .pcard.pc-review   .pcard-accent { background:var(--rc-accent); }
 
     /* ── panelist card ── */
     .pcard-panel {
@@ -108,37 +57,31 @@
     /* ── progress fill ── */
     .progress-fill { width: var(--fill-w, 0%); height: 100%; transition: width .3s; }
   </style>
-</head>
-<body>
+{% endblock %}
 
-<!-- Navbar -->
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
-  <div class="container-fluid px-4">
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
-      <i class="bi bi-search-heart-fill fs-4"></i>
-      <span>ResearchCheck</span>
-      <span class="badge bg-light text-primary ms-1 small">Student Group</span>
+{% block navbar %}
+{% call app_nav('index', 'Student Group') %}
+  <div class="d-flex align-items-stretch align-items-lg-center flex-column flex-lg-row gap-2 ms-auto">
+    <span class="badge bg-white text-primary fw-semibold px-3 py-2 rounded-3 small">
+      <i class="bi bi-mortarboard-fill text-warning me-1"></i>{{ user.group_name or user.username }}
+    </span>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-search me-1"></i>Run Check
     </a>
-    <div class="d-flex align-items-center gap-2 ms-auto">
-      <span class="badge bg-white text-primary fw-semibold px-3 py-2 rounded-3 small">
-        <i class="bi bi-mortarboard-fill text-warning me-1"></i>{{ user.group_name or user.username }}
-      </span>
-      <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-search me-1"></i>Run Check
-      </a>
-      <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-clock-history me-1"></i>History
-      </a>
-      <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-person-circle me-1"></i>Profile
-      </a>
-      <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
-        <i class="bi bi-box-arrow-right me-1"></i>Logout
-      </a>
-    </div>
+    <a href="{{ url_for('history') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-clock-history me-1"></i>History
+    </a>
+    <a href="{{ url_for('profile') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-person-circle me-1"></i>Profile
+    </a>
+    <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-box-arrow-right me-1"></i>Logout
+    </a>
   </div>
-</nav>
+{% endcall %}
+{% endblock %}
 
+{% block content %}
 <div class="container-fluid px-4 py-4">
 
   <!-- Flash Messages -->
@@ -155,7 +98,7 @@
   <!-- Approval Sheet Header -->
   {% set approved_ct = submissions | selectattr('status','equalto','Approved') | list | length %}
   {% set rejected_ct = submissions | selectattr('status','equalto','Rejected') | list | length %}
-  {% set pending_ct  = submissions | selectattr('status','equalto','Pending')  | list | length %}
+  {% set review_ct   = submissions | selectattr('status','equalto','Under Review') | list | length %}
 
   <!-- ── Hero Banner ── -->
   <div class="group-hero shadow mb-4">
@@ -169,9 +112,11 @@
         </div>
       </div>
       <div class="col">
-        <div class="small text-muted mb-1">
-          {{ (user.department_name or '').split(' – ')[0] }}
-          {% if user.program_name %} &middot; {{ user.program_name }}{% endif %}
+        <div class="small text-muted mb-1 d-flex align-items-center gap-2 flex-wrap">
+          <span>{{ (user.department_name or '').split(' – ')[0] }}</span>
+          {% if user.program_name %}
+          <span class="badge program-pill {{ user.program_name | program_badge_class }}">{{ user.program_name | program_abbr }}</span>
+          {% endif %}
         </div>
         <h4 class="fw-bold mb-0">{{ user.group_name or user.username }}</h4>
         <div class="small text-muted mt-1">
@@ -188,7 +133,9 @@
           <i class="bi bi-file-earmark-text me-1"></i>Print Approval Sheet
         </a>
         <div class="stat-pill"><div class="sn">{{ approved_ct }}</div><div class="sl"><span style="color:#198754;font-size:.45rem;vertical-align:middle">&#9679;</span> Approved</div></div>
-        <div class="stat-pill"><div class="sn">{{ pending_ct }}</div><div class="sl"><span style="color:#856404;font-size:.45rem;vertical-align:middle">&#9679;</span> Pending</div></div>
+        {% if review_ct > 0 %}
+        <div class="stat-pill"><div class="sn">{{ review_ct }}</div><div class="sl"><span style="color:#856404;font-size:.45rem;vertical-align:middle">&#9679;</span> Under Review</div></div>
+        {% endif %}
         <div class="stat-pill"><div class="sn">{{ rejected_ct }}</div><div class="sl"><span style="color:#dc3545;font-size:.45rem;vertical-align:middle">&#9679;</span> Rejected</div></div>
         <div class="stat-pill"><div class="sn">{{ submissions | length }}/3</div><div class="sl">Submitted</div></div>
       </div>
@@ -204,7 +151,7 @@
           <a class="nav-link {% if active_tab == 'proposals' %}active{% endif %}"
              href="{{ url_for('student_group_dashboard', active_tab='proposals') }}">
             <i class="bi bi-journal-text"></i>
-            <span>My Proposals{% if pending_ct > 0 %}<span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">{{ pending_ct }}</span>{% endif %}</span>
+            <span>My Proposals{% if review_ct > 0 %}<span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">{{ review_ct }}</span>{% endif %}</span>
           </a>
           <a class="nav-link {% if active_tab == 'panel' %}active{% endif %}"
              href="{{ url_for('student_group_dashboard', active_tab='panel') }}">
@@ -224,17 +171,6 @@
           </a>
         </nav>
       </div>
-      {% if deadline %}
-      <div class="card border-0 shadow-sm rounded-3 overflow-hidden deadline-card p-3">
-        <div class="d-flex align-items-center gap-2 mb-1">
-          <i class="bi bi-calendar-event-fill text-warning fs-5"></i>
-          <span class="fw-semibold small">Deadline</span>
-        </div>
-        <div class="fw-bold small text-warning-emphasis">{{ deadline.deadline_date }}</div>
-        <div class="text-muted" id="deadlineCountdown"
-             data-deadline="{{ deadline.deadline_date }}" style="font-size:.7rem"></div>
-      </div>
-      {% endif %}
     </div><!-- /sidebar col -->
 
     <!-- Main content col -->
@@ -250,13 +186,13 @@
     {% for s in submissions %}
       {% if s.status == 'Approved' %}{% set ps_cls = 'ps-done' %}
       {% elif s.status == 'Rejected' %}{% set ps_cls = 'ps-rejected' %}
-      {% elif s.status == 'Pending' %}{% set ps_cls = 'ps-pending' %}
+      {% elif s.status == 'Under Review' %}{% set ps_cls = 'ps-review' %}
       {% else %}{% set ps_cls = 'ps-active' %}{% endif %}
       <div class="proposal-step {{ ps_cls }}" data-idx="{{ loop.index0 }}">
         <div class="step-dot">
           {% if s.status == 'Approved' %}<i class="bi bi-check-lg"></i>
           {% elif s.status == 'Rejected' %}<i class="bi bi-x-lg"></i>
-          {% elif s.status == 'Pending' %}<i class="bi bi-hourglass-split"></i>
+          {% elif s.status == 'Under Review' %}<i class="bi bi-hourglass-split"></i>
           {% else %}{{ loop.index }}{% endif %}
         </div>
         <div class="step-lbl">Title #{{ loop.index }}<br><span style="font-weight:400">{{ s.status }}</span></div>
@@ -275,7 +211,7 @@
   {% for s in submissions %}
   {% if s.status == 'Approved' %}{% set pc='pc-approved' %}{% set pbadge='success' %}{% set picon='check-circle-fill' %}
   {% elif s.status == 'Rejected' %}{% set pc='pc-rejected' %}{% set pbadge='danger' %}{% set picon='x-circle-fill' %}
-  {% elif s.status == 'Pending' %}{% set pc='pc-pending' %}{% set pbadge='warning' %}{% set picon='hourglass-split' %}
+  {% elif s.status == 'Under Review' %}{% set pc='pc-review' %}{% set pbadge='warning' %}{% set picon='hourglass-split' %}
   {% else %}{% set pc='' %}{% set pbadge='secondary' %}{% set picon='file-earmark-text' %}{% endif %}
 
   <div class="proposal-pane {% if not loop.first %}d-none{% endif %}" data-index="{{ loop.index0 }}">
@@ -286,13 +222,15 @@
       <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
         <div class="flex-grow-1">
           <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="badge bg-dark fw-semibold px-2 py-1 small">Title #{{ loop.index }}</span>
-            <span class="badge bg-{{ pbadge }}{% if pbadge == 'warning' %} text-dark{% endif %} px-2 py-1">
-              <i class="bi bi-{{ picon }} me-1"></i>{{ s.status }}
-            </span>
+            <span class="badge bg-primary fw-semibold px-2 py-1 small">Title #{{ loop.index }}</span>
+            {{ status_badge(s.status, 'px-2 py-1') }}
           </div>
           <h5 class="fw-bold text-uppercase mb-1 lh-base" style="font-size:1rem">{{ s.title }}</h5>
-          <div class="text-muted small">{{ s.program_name or '' }}</div>
+          {% if s.program_name %}
+          <div class="mt-2">
+            <span class="badge program-pill {{ s.program_name | program_badge_class }}">{{ s.program_name | program_abbr }}</span>
+          </div>
+          {% endif %}
         </div>
         <button class="btn btn-sm btn-primary fw-semibold"
                 data-bs-toggle="modal" data-bs-target="#editProposalModal"
@@ -613,13 +551,13 @@
 
       <!-- Group Info -->
       <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
-        <div class="card-header border-0 py-3 px-4" style="background:#f0f4ff">
+        <div class="card-header border-0 py-3 px-4">
           <h6 class="mb-0 fw-bold text-primary"><i class="bi bi-people-fill me-2"></i>My Group</h6>
         </div>
         <div class="card-body p-0">
           {% set info_items = [
             ('Group Name',  user.group_name,   'tag-fill',           'primary'),
-            ('Program',     user.program_name,  'mortarboard-fill',   'primary'),
+            ('Program',     (user.program_name | program_abbr),  'mortarboard-fill',   'primary'),
             ('Department',  (user.department_name or '').split(' – ')[0], 'building-fill', 'info'),
           ] %}
           {% for label, val, icon, clr in info_items %}
@@ -670,7 +608,7 @@
               {% for m in member_positions %}
               <div class="d-flex align-items-center gap-2">
                 <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold"
-                     style="width:30px;height:30px;background:#0d6efd;color:#fff;font-size:.65rem">
+                     style="width:30px;height:30px;background:var(--rc-primary);color:#fff;font-size:.65rem">
                   {{ (m.name or '?')[0]|upper }}
                 </div>
                 <div class="min-w-0">
@@ -697,7 +635,7 @@
 
       <!-- Slot usage bar -->
       <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header border-0 py-3 px-4" style="background:#f0f9f4">
+        <div class="card-header border-0 py-3 px-4">
           <div class="d-flex align-items-center justify-content-between">
             <h6 class="mb-0 fw-bold text-success"><i class="bi bi-journal-text me-2"></i>My Proposals</h6>
             <span class="badge bg-success bg-opacity-10 text-success fw-semibold" style="font-size:.72rem">{{ submissions|length }} / 3 used</span>
@@ -715,23 +653,22 @@
           <div class="list-group-item border-0 px-4 py-3 border-bottom">
             <div class="d-flex align-items-start gap-3">
               <!-- status icon -->
-              {% if s.status=='Approved' %}{% set sbg='success' %}{% elif s.status=='Rejected' %}{% set sbg='danger' %}{% elif s.status=='Pending' %}{% set sbg='warning' %}{% else %}{% set sbg='secondary' %}{% endif %}
+              {% if s.status=='Approved' %}{% set sbg='success' %}{% elif s.status=='Rejected' %}{% set sbg='danger' %}{% elif s.status=='Under Review' %}{% set sbg='warning' %}{% else %}{% set sbg='secondary' %}{% endif %}
               <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 mt-1 bg-{{ sbg }} bg-opacity-10"
                    style="width:38px;height:38px">
                 {% if s.status == 'Approved' %}<i class="bi bi-check-circle-fill text-success"></i>
                 {% elif s.status == 'Rejected' %}<i class="bi bi-x-circle-fill text-danger"></i>
-                {% elif s.status == 'Pending' %}<i class="bi bi-hourglass-split text-warning"></i>
+                {% elif s.status == 'Under Review' %}<i class="bi bi-hourglass-split text-warning"></i>
                 {% else %}<i class="bi bi-file-earmark-text text-secondary"></i>{% endif %}
               </div>
               <div class="flex-grow-1 min-w-0">
                 <div class="fw-semibold small">{{ s.title }}</div>
                 <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
                   <span style="font-size:.67rem;color:#6c757d"><i class="bi bi-calendar3 me-1"></i>{{ s.year }}</span>
-                  <span style="font-size:.67rem;color:#6c757d"><i class="bi bi-mortarboard me-1"></i>{{ user.program_name or '—' }}</span>
-                  {% if s.status == 'Approved' %}<span class="badge rounded-pill bg-success" style="font-size:.6rem">Approved</span>
-                  {% elif s.status == 'Rejected' %}<span class="badge rounded-pill bg-danger" style="font-size:.6rem">Rejected</span>
-                  {% elif s.status == 'Pending' %}<span class="badge rounded-pill bg-warning text-dark" style="font-size:.6rem">Pending</span>
-                  {% else %}<span class="badge rounded-pill bg-secondary" style="font-size:.6rem">{{ s.status }}</span>{% endif %}
+                  {% if user.program_name %}
+                  <span class="badge program-pill {{ user.program_name | program_badge_class }}">{{ user.program_name | program_abbr }}</span>
+                  {% else %}<span style="font-size:.67rem;color:#6c757d"><i class="bi bi-mortarboard me-1"></i>—</span>{% endif %}
+                  {{ status_badge(s.status, 'small') }}
                 </div>
               </div>
             </div>
@@ -1060,9 +997,9 @@
       </div>
     </div>
   </div>
-</div>
+{% endblock %}
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+{% block extra_scripts %}
 <script>
 // ── Proposal stepper navigation ────────────────────────────────
 function showProposal(idx) {
@@ -1085,25 +1022,6 @@ function showProposal(idx) {
   document.querySelectorAll('.progress-fill[data-fill]').forEach(function (el) {
     el.style.setProperty('--fill-w', el.dataset.fill + '%');
   });
-})();
-
-// ── Deadline countdown ──────────────────────────────────────────
-(function () {
-  const el = document.getElementById('deadlineCountdown');
-  if (!el) return;
-  const dateStr = el.dataset.deadline;
-  if (!dateStr) return;
-  const target = new Date(dateStr + 'T23:59:59');
-  function tick() {
-    const diff = target - new Date();
-    if (diff <= 0) { el.textContent = 'Deadline passed'; el.style.color = '#dc3545'; return; }
-    const d = Math.floor(diff / 86400000);
-    const h = Math.floor((diff % 86400000) / 3600000);
-    const m = Math.floor((diff % 3600000) / 60000);
-    el.textContent = d + 'd ' + h + 'h ' + m + 'm left';
-    setTimeout(tick, 60000);
-  }
-  tick();
 })();
 
 // ── Edit Proposal Modal population ────────────────────────────
@@ -1204,5 +1122,4 @@ if (addBtn) {
   });
 }
 </script>
-</body>
-</html>
+{% endblock %}

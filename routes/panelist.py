@@ -4,23 +4,166 @@ routes/panelist.py — Panelist routes: dashboard, group view, approve/reject.
 
 import json as _json
 
-from flask import request, redirect, url_for, flash, render_template
+from flask import request, redirect, url_for, flash, render_template, jsonify
 
 from database.db import (
     get_research_by_id, get_research_by_dept_with_submitter,
     get_dept_by_id, get_program_by_id, get_user_by_id,
-    get_assigned_groups_for_panelist, get_group_panelists,
-    get_submissions_by_group, get_pending_count_by_group,
+    get_assigned_groups_for_panelist, get_group_panelists, get_group_chairman,
+    get_submissions_by_group, get_under_review_count_by_group,
     get_all_research,
     set_research_status, set_rejection_reason,
     update_proposal_comment, get_proposal_messages,
-    get_approved_proposal_by_group,
+    get_approved_proposal_by_group, save_panel_vote,
+    get_panel_vote_counts, get_panel_votes_for_research,
+    add_panel_notification, get_unread_panel_notifications,
+    mark_panel_notifications_seen,
     log_activity,
 )
 from routes.helpers import current_user, require_login, require_role
+from ui_meta import STATUS_UNDER_REVIEW
 
 
 def register_panelist_routes(app):
+
+    def _vote_redirect(group_id: int | None):
+        if group_id:
+            return redirect(url_for("panelist_group_view", group_id=group_id))
+        return redirect(url_for("panelist_dashboard", active_tab="groups"))
+
+    def _attach_panel_vote_state(submissions: list[dict], group_panel: list[dict], current_panelist_id: int):
+        for submission in submissions:
+            vote_map = {
+                vote["panelist_id"]: vote
+                for vote in get_panel_votes_for_research(submission["id"])
+            }
+            panel_votes = []
+            approved_count = 0
+            rejected_count = 0
+            current_vote = "Pending"
+
+            for panelist in group_panel:
+                recorded = vote_map.get(panelist["panelist_id"])
+                vote_value = recorded["vote"] if recorded else "Pending"
+                if vote_value == "Approved":
+                    approved_count += 1
+                elif vote_value == "Rejected":
+                    rejected_count += 1
+                if panelist["panelist_id"] == current_panelist_id:
+                    current_vote = vote_value
+
+                panel_votes.append({
+                    **panelist,
+                    "vote": vote_value,
+                    "comment": recorded.get("comment") if recorded else "",
+                    "rejection_reason": recorded.get("rejection_reason") if recorded else None,
+                    "voted_at": (recorded.get("updated_at") or recorded.get("created_at")) if recorded else None,
+                })
+
+            submission["panel_votes"] = panel_votes
+            submission["vote_summary"] = {
+                "approved": approved_count,
+                "rejected": rejected_count,
+                "pending": max(len(group_panel) - approved_count - rejected_count, 0),
+                "needed": max(2 - max(approved_count, rejected_count), 0),
+            }
+            submission["current_user_vote"] = current_vote
+
+    def _record_panel_decision(entry_id: int, vote: str):
+        user = current_user()
+        entry = get_research_by_id(entry_id)
+        if not entry or entry.get("department_id") != user["department_id"]:
+            flash("Research entry not found or access denied.", "danger")
+            return redirect(url_for("panelist_dashboard", active_tab="groups"))
+
+        group_id = entry.get("submitted_by")
+        group_panel = get_group_panelists(group_id) if group_id else []
+        panelist_ids = [p["panelist_id"] for p in group_panel]
+        if not group_id or user["id"] not in panelist_ids:
+            flash("You are not assigned to this group.", "danger")
+            return redirect(url_for("panelist_dashboard", active_tab="groups"))
+
+        if entry.get("status") != STATUS_UNDER_REVIEW:
+            flash("This proposal already has a final decision.", "warning")
+            return _vote_redirect(group_id)
+
+        approved_entry = get_approved_proposal_by_group(group_id)
+        if vote == "Approved" and approved_entry and approved_entry.get("id") != entry_id:
+            flash("This group already has an approved title. Only one title can be approved per group.", "warning")
+            return _vote_redirect(group_id)
+
+        comment = request.form.get("comment", "").strip()
+        rejection_reason = None
+        if vote == "Rejected":
+            valid_reasons = {
+                "already_approved",
+                "cannot_develop",
+                "too_similar",
+                "out_of_scope",
+                "needs_major_revision",
+                "resource_limitation",
+                "other",
+            }
+            rejection_reason = request.form.get("rejection_reason", "other").strip()
+            if rejection_reason not in valid_reasons:
+                rejection_reason = "other"
+
+        save_panel_vote(entry_id, user["id"], vote, comment, rejection_reason)
+        counts = get_panel_vote_counts(entry_id)
+
+        final_status = None
+        if counts["Approved"] >= 2:
+            set_research_status(entry_id, "Approved")
+            set_rejection_reason(entry_id, None)
+            if comment:
+                update_proposal_comment(entry_id, comment)
+            final_status = "Approved"
+        elif counts["Rejected"] >= 2:
+            set_research_status(entry_id, "Rejected")
+            set_rejection_reason(entry_id, rejection_reason or "other")
+            if comment:
+                update_proposal_comment(entry_id, comment)
+            final_status = "Rejected"
+        else:
+            set_research_status(entry_id, STATUS_UNDER_REVIEW)
+            set_rejection_reason(entry_id, None)
+
+        actor_name = user.get("full_name") or user.get("username") or "A panelist"
+        tally_text = f"{counts['Approved']} approved, {counts['Rejected']} rejected"
+        chairman = get_group_chairman(group_id)
+        if chairman and chairman["panelist_id"] != user["id"]:
+            message = (
+                f"{actor_name} {vote.lower()} \"{entry.get('title')}\". "
+                f"Current tally: {tally_text}."
+            )
+            if final_status:
+                message += f" Majority reached. The proposal is now {final_status.lower()}."
+            add_panel_notification(chairman["panelist_id"], group_id, entry_id, message)
+
+        log_activity(
+            user["id"],
+            "panelist",
+            f"Cast {vote.lower()} vote",
+            target=entry.get("title"),
+            detail=f"Tally: {tally_text}; final={final_status or 'pending'}",
+            dept_id=user.get("department_id"),
+        )
+        if final_status:
+            log_activity(
+                user["id"],
+                "panelist",
+                f"Majority {final_status.lower()} decision reached",
+                target=entry.get("title"),
+                detail=f"Resolved by 2-of-3 panel voting.",
+                dept_id=user.get("department_id"),
+            )
+            flash(f"Majority {final_status.lower()} reached. Proposal {final_status.lower()}.", "success")
+        else:
+            flash(
+                f"Your {vote.lower()} vote was recorded. Current tally: {tally_text}.",
+                "success",
+            )
+        return _vote_redirect(group_id)
 
     @app.route("/panelist")
     def panelist_dashboard():
@@ -39,7 +182,7 @@ def register_panelist_routes(app):
         assigned_groups = get_assigned_groups_for_panelist(user["id"])
 
         for g in assigned_groups:
-            g["pending_count"] = get_pending_count_by_group(g["id"])
+            g["review_count"] = get_under_review_count_by_group(g["id"])
 
         return render_template(
             "panelist.html",
@@ -136,6 +279,9 @@ def register_panelist_routes(app):
         submissions = get_submissions_by_group(group_id)
         for s in submissions:
             s["messages"] = get_proposal_messages(s["id"])
+        _attach_panel_vote_state(submissions, group_panel, user["id"])
+
+        current_panel = next((p for p in group_panel if p["panelist_id"] == user["id"]), None)
 
         from model.similarity import analyze as _analyze
         dept_name_str = dept["name"] if dept else ""
@@ -161,76 +307,33 @@ def register_panelist_routes(app):
             submissions=submissions,
             sim_reports=sim_reports,
             read_only=False,
+            group_panelists=group_panel,
+            current_panel_role=current_panel["role"] if current_panel else "",
+            is_chairman=bool(current_panel and current_panel["role"] == "chairman"),
             back_url=url_for("panelist_dashboard", active_tab="groups"),
         )
+
+    @app.route("/panelist/notifications")
+    def panelist_notifications():
+        guard = require_role("panelist")
+        if guard:
+            return guard
+
+        user = current_user()
+        notifications = get_unread_panel_notifications(user["id"])
+        mark_panel_notifications_seen(user["id"], [n["id"] for n in notifications])
+        return jsonify({"notifications": notifications})
 
     @app.route("/panelist/research/approve/<int:entry_id>", methods=["POST"])
     def panelist_approve(entry_id):
         guard = require_role("panelist")
         if guard:
             return guard
-
-        user = current_user()
-        entry = get_research_by_id(entry_id)
-        if not entry or entry.get("department_id") != user["department_id"]:
-            flash("Research entry not found or access denied.", "danger")
-            return redirect(url_for("panelist_dashboard", active_tab="groups"))
-
-        group_id = entry.get("submitted_by")
-
-        if group_id and get_approved_proposal_by_group(group_id):
-            flash("This group already has an approved title. Only one title can be approved per group.", "warning")
-            if group_id:
-                return redirect(url_for("panelist_group_view", group_id=group_id))
-            return redirect(url_for("panelist_dashboard", active_tab="groups"))
-
-        set_research_status(entry_id, "Approved")
-        comment = request.form.get("comment", "").strip()
-        if comment:
-            update_proposal_comment(entry_id, comment)
-        log_activity(user["id"], "panelist", "Approved proposal",
-                     target=entry.get("title"), dept_id=user.get("department_id"))
-        flash("Research proposal approved.", "success")
-        if group_id:
-            return redirect(url_for("panelist_group_view", group_id=group_id))
-        return redirect(url_for("panelist_dashboard", active_tab="groups"))
+        return _record_panel_decision(entry_id, "Approved")
 
     @app.route("/panelist/research/reject/<int:entry_id>", methods=["POST"])
     def panelist_reject(entry_id):
         guard = require_role("panelist")
         if guard:
             return guard
-
-        user = current_user()
-        entry = get_research_by_id(entry_id)
-        if not entry or entry.get("department_id") != user["department_id"]:
-            flash("Research entry not found or access denied.", "danger")
-            return redirect(url_for("panelist_dashboard", active_tab="groups"))
-
-        REASON_LABELS = {
-            "already_approved":    "Group already has an approved title",
-            "cannot_develop":      "Students declared they cannot develop this title",
-            "too_similar":         "Title is too similar to an existing study",
-            "out_of_scope":        "Study is out of scope for the department/program",
-            "needs_major_revision": "Title/proposal needs major revision before resubmission",
-            "resource_limitation": "Resource or hardware requirements exceed available capacity",
-            "other":               "Other reason (see comments)",
-        }
-
-        group_id = entry.get("submitted_by")
-        set_research_status(entry_id, "Rejected")
-
-        rejection_reason = request.form.get("rejection_reason", "other").strip()
-        if rejection_reason not in REASON_LABELS:
-            rejection_reason = "other"
-        set_rejection_reason(entry_id, rejection_reason)
-
-        comment = request.form.get("comment", "").strip()
-        if comment:
-            update_proposal_comment(entry_id, comment)
-        log_activity(user["id"], "panelist", "Rejected proposal",
-                     target=entry.get("title"), dept_id=user.get("department_id"))
-        flash("Research proposal rejected.", "success")
-        if group_id:
-            return redirect(url_for("panelist_group_view", group_id=group_id))
-        return redirect(url_for("panelist_dashboard", active_tab="groups"))
+        return _record_panel_decision(entry_id, "Rejected")

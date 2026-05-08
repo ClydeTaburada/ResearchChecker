@@ -1,5 +1,5 @@
 """
-routes/coordinator.py — Coordinator routes: dashboard, groups, sections, deadlines.
+routes/coordinator.py — Coordinator routes: dashboard, groups, sections.
 """
 
 import json as _json
@@ -19,37 +19,12 @@ from database.db import (
     get_dept_by_id, get_program_by_id,
     get_submissions_by_group,
     set_research_status,
-    set_deadline, get_deadline_by_dept, delete_deadline,
     log_activity,
 )
 from routes.helpers import current_user, require_role
 
 
 def register_coordinator_routes(app):
-
-    @app.route("/coordinator/deadline", methods=["POST"])
-    def coordinator_set_deadline():
-        guard = require_role("coordinator")
-        if guard:
-            return guard
-        user = current_user()
-        dept_id = user["department_id"]
-        deadline_date = request.form.get("deadline_date", "").strip()
-        label = request.form.get("label", "Submission Deadline").strip() or "Submission Deadline"
-        action = request.form.get("action", "set")
-
-        if action == "clear":
-            delete_deadline(dept_id)
-            log_activity(user["id"], "coordinator", "Cleared deadline", dept_id=dept_id)
-            flash("Deadline cleared.", "info")
-        elif deadline_date:
-            set_deadline(dept_id, deadline_date, label, user["id"])
-            log_activity(user["id"], "coordinator", "Set deadline",
-                         target=label, detail=deadline_date, dept_id=dept_id)
-            flash(f"Deadline set to {deadline_date}.", "success")
-        else:
-            flash("Please provide a deadline date.", "danger")
-        return redirect(url_for("coordinator_dashboard", active_tab="groups"))
 
     @app.route("/coordinator")
     def coordinator_dashboard():
@@ -87,7 +62,6 @@ def register_coordinator_routes(app):
             programs=programs,
             panelists=panelists,
             active_tab=active_tab,
-            deadline=get_deadline_by_dept(dept_id),
             coord_programs=coord_progs,
         )
 
