@@ -179,6 +179,10 @@
                 data-bs-toggle="modal" data-bs-target="#recsModal">
           <i class="bi bi-pencil-square me-1"></i>{{ result.title_recommendations|length }} Suggestions
         </button>
+        {% elif result.title_recommendation_notice %}
+        <span class="btn btn-outline-secondary btn-sm fw-semibold disabled" aria-disabled="true">
+          <i class="bi bi-pencil-square me-1"></i>No Safe Suggestions
+        </span>
         {% endif %}
 
         {% if result.word_swaps %}
@@ -231,6 +235,12 @@
         {% endif %}
 
       </div>
+
+      {% if result.title_recommendation_notice %}
+      <div class="alert alert-secondary border rounded-3 mt-3 mb-0 py-2 px-3 small" role="alert">
+        <i class="bi bi-info-circle me-1"></i>{{ result.title_recommendation_notice }}
+      </div>
+      {% endif %}
 
       <!-- Objectives/scope collapse -->
       {% if result.query.objectives or result.query.scope %}
@@ -641,13 +651,13 @@
       <div class="modal-body px-4 py-3">
         <p class="text-muted small mb-3">
           <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
-          Your title has high similarity with existing research. These alternatives are structured differently and filtered against rejected studies:
+          Your title has high similarity with existing research. These alternatives are structured differently and filtered to low rejection risk against previously rejected studies:
         </p>
         <div class="d-flex flex-column gap-3">
           {% for rec in result.title_recommendations %}
           {% set er = rec.est_risk_pct | default(0) %}
-          {% set er_color = 'danger' if er >= 70 else ('warning' if er >= 40 else 'success') %}
-          {% set er_label = 'High Risk' if er >= 70 else ('Moderate Risk' if er >= 40 else 'Low Risk') %}
+          {% set er_color = rec.risk_color | default('success') %}
+          {% set er_label = rec.risk_label | default('Low Risk') %}
           <div class="rounded-3 border p-3
             {% if er < 40 %}border-success border-opacity-25" style="background:rgba(25,135,84,.04);"
             {% elif er < 70 %}border-warning border-opacity-25" style="background:rgba(255,193,7,.04);"

@@ -5,6 +5,285 @@
 
 {% block extra_head %}
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <style>
+    .workspace-sidebar-stack {
+      position: sticky;
+      top: 1rem;
+    }
+    .workspace-nav-card,
+    .workspace-help-card,
+    .workspace-intro-card,
+    .workspace-summary-card {
+      border-radius: 1.25rem;
+    }
+    .workspace-help-step {
+      display: flex;
+      gap: .75rem;
+      align-items: flex-start;
+      padding: .8rem 0;
+      border-bottom: 1px solid rgba(47, 57, 180, 0.08);
+    }
+    .workspace-help-step:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    .workspace-help-number {
+      width: 1.8rem;
+      height: 1.8rem;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--rc-primary-soft);
+      color: var(--rc-primary);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .workspace-quick-actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+    }
+    .workspace-action-card {
+      border: 1px solid rgba(47, 57, 180, 0.1);
+      border-radius: 1.1rem;
+      background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
+      padding: 1rem;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--rc-shadow-sm);
+      transition: transform var(--rc-transition), box-shadow var(--rc-transition), border-color var(--rc-transition);
+    }
+    .workspace-action-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--rc-shadow-md);
+      border-color: rgba(47, 57, 180, 0.18);
+      color: inherit;
+    }
+    .workspace-action-icon {
+      width: 2.75rem;
+      height: 2.75rem;
+      border-radius: .95rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      margin-bottom: .85rem;
+      background: rgba(47, 57, 180, 0.08);
+      color: var(--rc-primary);
+    }
+    .workspace-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: .75rem;
+    }
+    .workspace-mini-stat {
+      border: 1px solid rgba(47, 57, 180, 0.08);
+      border-radius: 1rem;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+      padding: .9rem;
+      text-align: center;
+    }
+    .workspace-mini-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+    .workspace-mini-label {
+      margin-top: .25rem;
+      font-size: .68rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--rc-muted);
+    }
+    .workspace-table-card {
+      border: 1px solid rgba(47, 57, 180, 0.1);
+      border-radius: 1.25rem;
+      box-shadow: var(--rc-shadow-sm);
+      overflow: hidden;
+    }
+    .workspace-empty-state {
+      padding: 3rem 1.5rem;
+      text-align: center;
+    }
+    .workspace-empty-icon {
+      width: 4.25rem;
+      height: 4.25rem;
+      border-radius: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(47, 57, 180, 0.08);
+      color: var(--rc-primary);
+      font-size: 1.8rem;
+      margin-bottom: 1rem;
+    }
+    .section-group-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .section-card-header {
+      background: linear-gradient(180deg, #f8faff 0%, #f2f5ff 100%);
+    }
+    .section-card-title {
+      min-width: 0;
+    }
+    .section-toggle-btn {
+      border-radius: 999px;
+      padding-inline: .9rem;
+      white-space: nowrap;
+    }
+    .section-toggle-btn .bi {
+      transition: transform var(--rc-transition);
+    }
+    .section-toggle-btn[aria-expanded="true"] .bi {
+      transform: rotate(180deg);
+    }
+    .section-status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: .75rem;
+    }
+    .section-status-card {
+      border: 1px solid rgba(47, 57, 180, 0.08);
+      border-radius: 1rem;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+      padding: .95rem 1rem;
+    }
+    .section-status-value {
+      font-size: 1.2rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .section-status-label {
+      margin-top: .35rem;
+      font-size: .7rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--rc-muted);
+    }
+    .group-status-block {
+      border: 1px solid rgba(47, 57, 180, 0.08);
+      border-radius: 1.1rem;
+      background: #fff;
+      padding: 1rem;
+    }
+    .group-status-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: .9rem;
+      flex-wrap: wrap;
+    }
+    .group-table-wrap {
+      border: 1px solid rgba(47, 57, 180, 0.08);
+      border-radius: 1rem;
+      overflow: hidden;
+      background: #fff;
+    }
+    .group-section-table {
+      margin-bottom: 0;
+    }
+    .group-section-table thead th {
+      font-size: .72rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--rc-muted);
+      border-bottom-width: 1px;
+      padding: .85rem 1rem;
+      background: #f8faff;
+    }
+    .group-section-table tbody td {
+      padding: .85rem 1rem;
+      vertical-align: middle;
+    }
+    .group-table-name {
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .group-table-meta {
+      display: flex;
+      gap: .35rem;
+      flex-wrap: wrap;
+      margin-top: .35rem;
+    }
+    .group-table-actions {
+      display: flex;
+      gap: .4rem;
+      flex-wrap: wrap;
+    }
+    .group-detail-row > td {
+      padding: 0;
+      border-top: 0;
+      background: #fbfcff;
+    }
+    .group-detail-panel {
+      padding: 1rem;
+      border-top: 1px dashed rgba(47, 57, 180, 0.12);
+    }
+    .group-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: .85rem;
+    }
+    .group-detail-item {
+      min-width: 0;
+    }
+    .group-detail-item-wide {
+      grid-column: 1 / -1;
+    }
+    .group-detail-label {
+      font-size: .66rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--rc-muted);
+      font-weight: 700;
+      margin-bottom: .25rem;
+    }
+    .group-detail-value {
+      color: #1f2937;
+      font-weight: 600;
+      font-size: .88rem;
+      line-height: 1.2;
+    }
+    .group-detail-panel-text {
+      display: flex;
+      flex-direction: column;
+      gap: .35rem;
+      color: #334155;
+      font-size: .88rem;
+    }
+    .group-detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem;
+      margin-top: .9rem;
+    }
+    .group-table-actions form,
+    .group-detail-actions form {
+      margin: 0;
+    }
+    .group-empty-state {
+      border: 1px dashed rgba(108, 117, 125, 0.35);
+      border-radius: 1rem;
+      padding: 1rem;
+      text-align: center;
+      color: var(--rc-muted);
+      background: rgba(248, 249, 252, 0.7);
+      font-size: .9rem;
+    }
+    .group-toggle-btn {
+      border-radius: 999px;
+      padding-inline: .95rem;
+    }
+    @media (max-width: 992px) {
+      .workspace-sidebar-stack {
+        position: static;
+      }
+    }
+  </style>
 {% endblock %}
 
 {% block navbar %}
@@ -43,7 +322,6 @@
 {% block content %}
 <div class="container-fluid px-4 py-4">
 
-  <!-- Flash Messages -->
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       {% for category, message in messages %}
@@ -55,12 +333,217 @@
     {% endif %}
   {% endwith %}
 
-  <!-- Page Hero -->
-  <div class="page-hero d-flex justify-content-between align-items-center flex-wrap gap-3">
+  {% set under_review_count = research | selectattr('status','equalto','Under Review') | list | length %}
+  {% set approved_count = research | selectattr('status','equalto','Approved') | list | length %}
+  {% set unassigned_groups = groups | rejectattr('section_id') | list %}
+  {% set groups_needing_panel = groups | rejectattr('panelists') | list %}
+
+  {% macro render_group_table(groups, table_key, is_done=false) %}
+    <div class="group-table-wrap table-responsive">
+      <table class="table table-hover align-middle group-section-table">
+        <thead>
+          <tr>
+            <th>Group</th>
+            <th>Program</th>
+            <th>Proposals</th>
+            <th>Status</th>
+            <th>Panel</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in groups %}
+          {% set chair = g.panelists | selectattr('role','equalto','chairman') | list %}
+          {% set membs = g.panelists | selectattr('role','equalto','member') | list %}
+          {% set member_names = membs | map(attribute='full_name') | reject('equalto', '') | reject('equalto', none) | list %}
+          {% if not member_names %}
+            {% set member_names = membs | map(attribute='username') | list %}
+          {% endif %}
+          {% set status_label = 'Done' if g.workflow_stage == 'done' else ('Under Review' if g.workflow_stage == 'review' else 'Pending') %}
+          {% set status_badge = 'bg-success-subtle text-success border border-success-subtle' if g.workflow_stage == 'done' else ('bg-warning-subtle text-warning-emphasis border border-warning-subtle' if g.workflow_stage == 'review' else 'bg-secondary-subtle text-secondary border border-secondary-subtle') %}
+          {% set row_hint = 'Finalized' if g.workflow_stage == 'done' else ('Active Review' if g.workflow_stage == 'review' else ('No submissions yet' if g.sub_count == 0 else ('No panel assigned' if g.panelists | length == 0 else 'Waiting for submission'))) %}
+          {% set row_hint_badge = 'bg-success-subtle text-success border border-success-subtle' if g.workflow_stage == 'done' else ('bg-warning-subtle text-warning-emphasis border border-warning-subtle' if g.workflow_stage == 'review' else 'bg-light text-secondary border') %}
+          {% set detail_id = table_key ~ '-details-' ~ g.id %}
+          <tr>
+            <td>
+              <div class="group-table-name">{{ g.display_name }}</div>
+              <div class="group-table-meta">
+                <span class="badge {{ row_hint_badge }}">{{ row_hint }}</span>
+              </div>
+            </td>
+            <td>
+              {% if g.program_name %}
+              <span class="badge program-pill {{ g.program_name | program_badge_class }} text-wrap small">{{ g.program_name | program_abbr }}</span>
+              {% else %}
+              <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if g.sub_count >= 3 %}bg-danger{% elif g.sub_count > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                {{ g.sub_count }}/3
+              </span>
+            </td>
+            <td>
+              <span class="badge {{ status_badge }}">{{ status_label }}</span>
+            </td>
+            <td>
+              <span class="fw-semibold small">{{ g.panelists | length }}/3 assigned</span>
+              {% if chair %}
+              <div class="text-muted small mt-1">Chair: {{ chair[0].full_name or chair[0].username }}</div>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="group-table-actions justify-content-end">
+                <button class="btn btn-sm btn-outline-secondary fw-semibold"
+                        type="button"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#{{ detail_id }}"
+                        aria-expanded="false"
+                        aria-controls="{{ detail_id }}">
+                  <i class="bi bi-eye me-1"></i>View Details
+                </button>
+                <button class="btn btn-sm btn-outline-success fw-semibold"
+                        data-bs-toggle="modal" data-bs-target="#assignPanelModal"
+                        data-id="{{ g.id }}"
+                        data-groupname="{{ g.display_name }}"
+                        data-chairman="{{ (g.panelists | selectattr('role','equalto','chairman') | list | first).panelist_id if (g.panelists | selectattr('role','equalto','chairman') | list) else '' }}"
+                        data-members="{{ g.panelists | selectattr('role','equalto','member') | map(attribute='panelist_id') | list | tojson }}"
+                        title="Assign Panel"><i class="bi bi-person-workspace me-1"></i>Panel</button>
+                <a href="{{ url_for('coordinator_group_view', group_id=g.id) }}"
+                   class="btn btn-sm btn-outline-primary fw-semibold" title="View Titles"><i class="bi bi-card-list me-1"></i>Titles</a>
+              </div>
+            </td>
+          </tr>
+          <tr class="collapse group-detail-row" id="{{ detail_id }}">
+            <td colspan="6">
+              <div class="group-detail-panel">
+                <div class="group-detail-grid">
+                  <div class="group-detail-item">
+                    <div class="group-detail-label">Team Leader</div>
+                    <div class="group-detail-value">{{ g.team_leader or '—' }}</div>
+                  </div>
+                  <div class="group-detail-item">
+                    <div class="group-detail-label">Progress</div>
+                    <div class="group-detail-value">
+                      {% if g.proposal_count %}
+                        {{ g.done_count }}/{{ g.proposal_count }} finalized
+                      {% else %}
+                        Awaiting submissions
+                      {% endif %}
+                    </div>
+                  </div>
+                  <div class="group-detail-item group-detail-item-wide">
+                    <div class="group-detail-label">Assigned Panel</div>
+                    {% if chair or membs %}
+                    <div class="group-detail-panel-text">
+                      {% if chair %}<div><strong>Chair:</strong> {{ chair[0].full_name or chair[0].username }}</div>{% endif %}
+                      {% if membs %}<div><strong>Members:</strong> {{ member_names | join(', ') }}</div>{% endif %}
+                    </div>
+                    {% else %}
+                    <div class="group-detail-value text-muted fst-italic">No panel assigned yet.</div>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="group-detail-actions">
+                  <button class="btn btn-sm btn-outline-primary fw-semibold"
+                          data-bs-toggle="modal" data-bs-target="#editGroupModal"
+                          data-id="{{ g.id }}"
+                          data-username="{{ g.username }}"
+                          data-group="{{ g.group_name or '' }}"
+                          data-leader="{{ g.team_leader or '' }}"
+                          data-members="{{ (g.members or '[]') | string }}"
+                          data-adviser="{{ g.adviser or '' }}"
+                          data-prog="{{ g.program_id or '' }}"
+                          data-year="{{ g.year or '' }}"
+                          data-section="{{ g.section_id or '' }}"
+                          title="Edit"><i class="bi bi-pencil-fill me-1"></i>Edit</button>
+                  <a href="{{ url_for('print_approval_sheet', group_id=g.id) }}"
+                     class="btn btn-sm btn-outline-secondary fw-semibold" title="Title Proposal Approval Sheet" target="_blank"><i class="bi bi-file-earmark-text me-1"></i>Sheet</a>
+                  <button class="btn btn-sm btn-outline-secondary fw-semibold"
+                          data-bs-toggle="modal" data-bs-target="#resetGroupPwModal"
+                          data-id="{{ g.id }}"
+                          data-username="{{ g.username }}"
+                          title="Reset Password"><i class="bi bi-key-fill me-1"></i>Password</button>
+                  <form method="POST" action="{{ url_for('coordinator_delete_group', group_id=g.id) }}"
+                        onsubmit="return confirm('Delete group account {{ g.username }}?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm btn-outline-danger fw-semibold" title="Delete"><i class="bi bi-trash-fill me-1"></i>Delete</button>
+                  </form>
+                </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endmacro %}
+
+  {% macro render_section_groups(sect_groups, section_key) %}
+    {% set pending_groups = sect_groups | rejectattr('workflow_stage', 'equalto', 'done') | list %}
+    {% set done_groups = sect_groups | selectattr('workflow_stage', 'equalto', 'done') | list %}
+    <div class="section-group-stack">
+      <div class="section-status-grid">
+        <div class="section-status-card">
+          <div class="section-status-value text-primary">{{ sect_groups | length }}</div>
+          <div class="section-status-label">Groups in Section</div>
+        </div>
+        <div class="section-status-card">
+          <div class="section-status-value text-warning-emphasis">{{ pending_groups | length }}</div>
+          <div class="section-status-label">Pending / Active</div>
+        </div>
+        <div class="section-status-card">
+          <div class="section-status-value text-success">{{ done_groups | length }}</div>
+          <div class="section-status-label">Done</div>
+        </div>
+      </div>
+
+      <div class="group-status-block">
+        <div class="group-status-head">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Pending / Active Groups</div>
+            <p class="text-muted small mb-0">Groups that still need setup, submission progress, or active review follow-up.</p>
+          </div>
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">{{ pending_groups | length }} pending</span>
+        </div>
+        {% if pending_groups %}
+        {{ render_group_table(pending_groups, section_key ~ '-pending') }}
+        {% else %}
+        <div class="group-empty-state">No pending groups in this section.</div>
+        {% endif %}
+      </div>
+
+      <div class="group-status-block">
+        <div class="group-status-head mb-0">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Done Groups</div>
+            <p class="text-muted small mb-0">Finished groups stay tucked away here so they do not crowd the active workspace.</p>
+          </div>
+          <button class="btn btn-sm btn-outline-secondary fw-semibold group-toggle-btn"
+                  type="button"
+                  data-bs-toggle="collapse"
+                  data-bs-target="#doneGroups-{{ section_key }}"
+                  aria-expanded="false"
+                  aria-controls="doneGroups-{{ section_key }}">
+            Show Done Groups <span class="badge bg-secondary ms-1">{{ done_groups | length }}</span>
+          </button>
+        </div>
+        <div class="collapse mt-3" id="doneGroups-{{ section_key }}">
+          {% if done_groups %}
+          {{ render_group_table(done_groups, section_key ~ '-done', true) }}
+          {% else %}
+          <div class="group-empty-state">No done groups yet.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endmacro %}
+
+  <div class="page-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-      <div class="text-muted small mb-1"><i class="bi bi-person-badge-fill text-primary me-1"></i>Coordinator Dashboard</div>
+      <div class="text-muted small mb-1"><i class="bi bi-person-badge-fill text-primary me-1"></i>Coordinator Workspace</div>
       <h4 class="fw-bold mb-1">{{ (user.department_name or 'Dashboard').split(' – ')[0] }}</h4>
-      <p class="text-muted mb-0 small">{{ user.username }}</p>
+      <p class="text-muted mb-0 small">Manage sections, assign panels, and track proposal progress from one place without switching between crowded tables.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
       <div class="stat-pill">
@@ -68,318 +551,338 @@
         <div class="sl">Groups</div>
       </div>
       <div class="stat-pill">
-        <div class="sn" style="color:var(--rc-accent-deep)">{{ research | selectattr('status','equalto','Under Review') | list | length }}</div>
+        <div class="sn" style="color:var(--rc-primary)">{{ sections | length }}</div>
+        <div class="sl">Sections</div>
+      </div>
+      <div class="stat-pill">
+        <div class="sn" style="color:var(--rc-accent-deep)">{{ under_review_count }}</div>
         <div class="sl">Under Review</div>
       </div>
     </div>
   </div>
 
-  <!-- Tabs -->
-  <ul class="nav nav-tabs mb-4" id="coordTabs">
-    <li class="nav-item">
-      <a class="nav-link {% if active_tab == 'groups' %}active{% endif %}"
-         href="{{ url_for('coordinator_dashboard', active_tab='groups') }}">
-        <i class="bi bi-people-fill me-1"></i>Student Groups
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if active_tab == 'submissions' %}active{% endif %}"
-         href="{{ url_for('coordinator_dashboard', active_tab='submissions') }}">
-        <i class="bi bi-journal-check me-1"></i>Research Submissions
-      </a>
-    </li>
-  </ul>
+  <div class="row g-4 align-items-start">
+    <div class="col-xl-3 col-lg-4">
+      <div class="workspace-sidebar-stack">
+        <div class="card border-0 shadow-sm rounded-3 p-3 mb-3 workspace-nav-card">
+          <div class="small text-muted fw-semibold text-uppercase mb-2">Navigation</div>
+          <nav class="side-nav nav flex-column gap-1">
+            <a class="nav-link {% if active_tab == 'groups' %}active{% endif %}" href="{{ url_for('coordinator_dashboard', active_tab='groups') }}">
+              <i class="bi bi-people-fill"></i>
+              <span>Student Groups<span class="badge bg-primary ms-1" style="font-size:.6rem">{{ groups | length }}</span></span>
+            </a>
+            <a class="nav-link {% if active_tab == 'submissions' %}active{% endif %}" href="{{ url_for('coordinator_dashboard', active_tab='submissions') }}">
+              <i class="bi bi-journal-check"></i>
+              <span>Research Submissions{% if under_review_count %}<span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">{{ under_review_count }}</span>{% endif %}</span>
+            </a>
+            <hr class="my-1 opacity-25">
+            <button class="nav-link text-start border-0 bg-transparent" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+              <i class="bi bi-folder-plus"></i>New Section
+            </button>
+            <button class="nav-link text-start border-0 bg-transparent" data-bs-toggle="modal" data-bs-target="#addGroupModal">
+              <i class="bi bi-person-plus-fill"></i>New Group
+            </button>
+            <a class="nav-link" href="{{ url_for('analytics') }}">
+              <i class="bi bi-bar-chart"></i>Analytics
+            </a>
+            <a class="nav-link" href="{{ url_for('activity_log') }}">
+              <i class="bi bi-clock-history"></i>Activity Log
+            </a>
+          </nav>
+        </div>
 
-  <!-- ==================== GROUPS TAB ==================== -->
-  {% if active_tab == 'groups' %}
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div class="text-muted small">
-      Organize sections, assign panels, and manage proposal progress from one dashboard.
+        <div class="card border-0 shadow-sm rounded-3 p-3 workspace-help-card">
+          <div class="small text-muted fw-semibold text-uppercase mb-1">Suggested Flow</div>
+          <div class="workspace-help-step">
+            <span class="workspace-help-number">1</span>
+            <div class="small text-muted">Create the correct section first so new groups go into the right year and class.</div>
+          </div>
+          <div class="workspace-help-step">
+            <span class="workspace-help-number">2</span>
+            <div class="small text-muted">Assign a panel as soon as a group is ready, so review work does not pile up later.</div>
+          </div>
+          <div class="workspace-help-step">
+            <span class="workspace-help-number">3</span>
+            <div class="small text-muted">Check Research Submissions to monitor which proposals are under review or already finalized.</div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div>
-      <button class="btn btn-accent fw-semibold" data-bs-toggle="modal" data-bs-target="#addSectionModal">
-        <i class="bi bi-folder-plus me-1"></i>New Section
-      </button>
-    </div>
-  </div>
 
-  {# ── groups within one section ── #}
-  {% macro render_section_table(sect_groups) %}
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Username</th>
-          <th>Group Name</th>
-          <th>Team Leader</th>
-          <th class="text-center">Proposals</th>
-          <th>Panel</th>
-          <th class="text-center" style="width:180px">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for g in sect_groups %}
-        <tr>
-          <td class="fw-semibold">{{ g.username }}</td>
-          <td>{{ g.group_name or '—' }}</td>
-          <td>{{ g.team_leader or '—' }}</td>
-          <td class="text-center">
-            <span class="badge {% if g.sub_count >= 3 %}bg-danger{% elif g.sub_count > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-              {{ g.sub_count }}/3
-            </span>
-          </td>
-          <td style="min-width:150px">
-            {% set chair = g.panelists | selectattr('role','equalto','chairman') | list %}
-            {% set membs = g.panelists | selectattr('role','equalto','member') | list %}
-            {% if chair %}
-              <div class="mb-1"><span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chair: {{ chair[0].username }}</span></div>
-            {% endif %}
-            {% for m in membs %}
-              <span class="badge bg-secondary me-1 mb-1"><i class="bi bi-person-fill me-1"></i>{{ m.username }}</span>
-            {% endfor %}
-            {% if not g.panelists %}<span class="text-muted small fst-italic">No panel yet</span>{% endif %}
-          </td>
-          <td class="text-center">
-            <div class="d-flex gap-1 justify-content-center align-items-center flex-nowrap">
-              <button class="btn btn-sm btn-outline-success"
-                      data-bs-toggle="modal" data-bs-target="#assignPanelModal"
-                      data-id="{{ g.id }}"
-                      data-groupname="{{ g.group_name or g.username }}"
-                      data-chairman="{{ (g.panelists | selectattr('role','equalto','chairman') | list | first).panelist_id if (g.panelists | selectattr('role','equalto','chairman') | list) else '' }}"
-                      data-members="{{ g.panelists | selectattr('role','equalto','member') | map(attribute='panelist_id') | list | tojson }}"
-                      title="Assign Panel"><i class="bi bi-person-workspace"></i></button>
-              <button class="btn btn-sm btn-outline-primary"
-                      data-bs-toggle="modal" data-bs-target="#editGroupModal"
-                      data-id="{{ g.id }}"
-                      data-username="{{ g.username }}"
-                      data-group="{{ g.group_name or '' }}"
-                      data-leader="{{ g.team_leader or '' }}"
-                      data-members="{{ (g.members or '[]') | string }}"
-                      data-adviser="{{ g.adviser or '' }}"
-                      data-prog="{{ g.program_id or '' }}"
-                      data-year="{{ g.year or '' }}"
-                      data-section="{{ g.section_id or '' }}"
-                      title="Edit"><i class="bi bi-pencil-fill"></i></button>
-              <a href="{{ url_for('coordinator_group_view', group_id=g.id) }}"
-                  class="btn btn-sm btn-outline-primary" title="View Titles"><i class="bi bi-card-list"></i></a>
-              <a href="{{ url_for('print_approval_sheet', group_id=g.id) }}"
-                 class="btn btn-sm btn-outline-primary" title="Title Proposal Approval Sheet" target="_blank"
-                 style="border-radius:.5rem;"><i class="bi bi-file-earmark-text"></i></a>
-              <button class="btn btn-sm btn-outline-secondary"
-                      data-bs-toggle="modal" data-bs-target="#resetGroupPwModal"
-                      data-id="{{ g.id }}"
-                      data-username="{{ g.username }}"
-                      title="Reset Password"><i class="bi bi-key-fill"></i></button>
-              <form method="POST" action="{{ url_for('coordinator_delete_group', group_id=g.id) }}"
-                    style="margin:0"
-                    onsubmit="return confirm('Delete group account {{ g.username }}?')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash-fill"></i></button>
-              </form>
+    <div class="col-xl-9 col-lg-8">
+      {% if active_tab == 'groups' %}
+      <div class="card border-0 shadow-sm rounded-3 p-4 mb-4 workspace-intro-card">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Student Group Management</div>
+            <h5 class="fw-bold mb-1">Set up sections, groups, and panels in one workspace</h5>
+            <p class="text-muted mb-0 small">The summaries below tell you what still needs setup. Use the quick cards when you want the next step without scanning the full table view.</p>
+          </div>
+          <div class="workspace-mini-grid" style="min-width:min(100%, 360px);">
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-primary">{{ groups | length }}</div>
+              <div class="workspace-mini-label">Groups</div>
             </div>
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="6" class="text-center text-muted py-3 small fst-italic">No groups yet.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endmacro %}
-
-  {# ── derive sorted unique years from sections ── #}
-  {% set sect_years = sections | map(attribute='year') | list | sort(reverse=true) | unique | list %}
-
-  {% if not sections and not groups %}
-  <div class="text-center py-5 text-muted">
-    <i class="bi bi-folder2-open fs-1 d-block mb-3"></i>
-    <p class="mb-1 fw-semibold">No sections yet.</p>
-    <p class="small mb-3">Create a section first (e.g. "3-A"), then add groups inside it.</p>
-    <button class="btn btn-accent" data-bs-toggle="modal" data-bs-target="#addSectionModal">
-      <i class="bi bi-folder-plus me-1"></i>Create First Section
-    </button>
-  </div>
-  {% endif %}
-
-  {# ── Year (collapsible) → Section → Groups ── #}
-  <div class="accordion" id="yearsAccordion">
-  {% for yr in sect_years %}
-  {% set yr_sections = sections | selectattr('year', 'equalto', yr) | list %}
-  {% set yr_slug = yr | string %}
-  <div class="accordion-item border-0 shadow-sm rounded-3 mb-3 overflow-hidden">
-    <h2 class="accordion-header" id="yearHeading{{ yr_slug }}">
-      <button class="accordion-button {% if not loop.first %}collapsed{% endif %} fw-bold bg-white text-primary"
-              type="button"
-              data-bs-toggle="collapse"
-              data-bs-target="#yearCollapse{{ yr_slug }}"
-              aria-expanded="{{ 'true' if loop.first else 'false' }}"
-              aria-controls="yearCollapse{{ yr_slug }}">
-        <i class="bi bi-calendar2-week-fill me-2 text-primary"></i>
-        {{ yr }}
-        <span class="badge bg-primary ms-2 fw-normal" style="font-size:.72rem">
-          {{ yr_sections | length }} section{{ 's' if yr_sections | length != 1 else '' }}
-        </span>
-        <button class="btn btn-sm btn-outline-primary ms-3"
-                style="font-size:.75rem;padding:.15rem .5rem"
-                data-bs-toggle="modal" data-bs-target="#addSectionModal"
-                data-year="{{ yr }}"
-                onclick="event.stopPropagation()"
-                title="Add section for {{ yr }}">
-          <i class="bi bi-folder-plus me-1"></i>Add Section
-        </button>
-      </button>
-    </h2>
-    <div id="yearCollapse{{ yr_slug }}"
-         class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
-         aria-labelledby="yearHeading{{ yr_slug }}"
-         data-bs-parent="#yearsAccordion">
-      <div class="accordion-body p-3">
-        {% for sec in yr_sections %}
-        {% set sec_groups = groups | selectattr('section_id', 'equalto', sec.id) | list %}
-        <div class="card border-0 shadow-sm rounded-3 mb-3">
-          <div class="card-header py-2 px-4 bg-light d-flex align-items-center justify-content-between">
-            <span class="fw-semibold"><i class="bi bi-collection-fill me-2 text-primary"></i>Section {{ sec.name }}</span>
-            <div class="d-flex gap-2 align-items-center">
-              <span class="badge bg-secondary rounded-3">{{ sec_groups | length }} group{{ 's' if sec_groups | length != 1 else '' }}</span>
-              <button class="btn btn-sm btn-primary"
-                      data-bs-toggle="modal" data-bs-target="#addGroupModal"
-                      data-section-id="{{ sec.id }}"
-                      data-section-name="Section {{ sec.name }}"
-                      data-year="{{ sec.year }}">
-                <i class="bi bi-person-plus-fill me-1"></i>Add Group
-              </button>
-              <form method="POST" action="{{ url_for('coordinator_delete_section', section_id=sec.id) }}"
-                    style="margin:0"
-                    onsubmit="return confirm('Delete Section {{ sec.name }}? Groups inside will be unassigned.')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-danger" title="Delete section"><i class="bi bi-trash-fill"></i></button>
-              </form>
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-warning-emphasis">{{ groups_needing_panel | length }}</div>
+              <div class="workspace-mini-label">Need Panel</div>
+            </div>
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-secondary">{{ unassigned_groups | length }}</div>
+              <div class="workspace-mini-label">Unassigned</div>
             </div>
           </div>
-          {{ render_section_table(sec_groups) }}
+        </div>
+      </div>
+
+      <div class="workspace-quick-actions mb-4">
+        <button class="workspace-action-card text-start border-0" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+          <span class="workspace-action-icon"><i class="bi bi-folder-plus"></i></span>
+          <div class="fw-semibold mb-1">Create Section</div>
+          <div class="small text-muted">Start a new class section for a year level before adding groups.</div>
+        </button>
+        <button class="workspace-action-card text-start border-0" data-bs-toggle="modal" data-bs-target="#addGroupModal">
+          <span class="workspace-action-icon"><i class="bi bi-person-plus-fill"></i></span>
+          <div class="fw-semibold mb-1">Add Student Group</div>
+          <div class="small text-muted">Create the login, leader, members, and adviser details for a group.</div>
+        </button>
+        <a href="{{ url_for('coordinator_dashboard', active_tab='submissions') }}" class="workspace-action-card">
+          <span class="workspace-action-icon"><i class="bi bi-journal-check"></i></span>
+          <div class="fw-semibold mb-1">Check Submissions</div>
+          <div class="small text-muted">See which titles are under review and which ones are already approved or rejected.</div>
+        </a>
+      </div>
+
+      {% set sect_years = sections | map(attribute='year') | list | sort(reverse=true) | unique | list %}
+
+      {% if not sections and not groups %}
+      <div class="card border-0 shadow-sm rounded-3 workspace-empty-state">
+        <div class="workspace-empty-icon"><i class="bi bi-folder2-open"></i></div>
+        <h5 class="fw-bold mb-2">No sections yet</h5>
+        <p class="text-muted small mb-3">Create a section first, then add groups inside it so coordinators and panelists can work from the same structure.</p>
+        <button class="btn btn-accent fw-semibold" data-bs-toggle="modal" data-bs-target="#addSectionModal">
+          <i class="bi bi-folder-plus me-1"></i>Create First Section
+        </button>
+      </div>
+      {% endif %}
+
+      <div class="accordion" id="yearsAccordion">
+        {% for yr in sect_years %}
+        {% set yr_sections = sections | selectattr('year', 'equalto', yr) | list %}
+        {% set yr_slug = yr | string %}
+        <div class="accordion-item border-0 shadow-sm rounded-3 mb-3 overflow-hidden workspace-table-card">
+          <h2 class="accordion-header" id="yearHeading{{ yr_slug }}">
+            <button class="accordion-button {% if not loop.first %}collapsed{% endif %} fw-bold bg-white text-primary"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#yearCollapse{{ yr_slug }}"
+                    aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                    aria-controls="yearCollapse{{ yr_slug }}">
+              <i class="bi bi-calendar2-week-fill me-2 text-primary"></i>
+              {{ yr }}
+              <span class="badge bg-primary ms-2 fw-normal" style="font-size:.72rem">
+                {{ yr_sections | length }} section{{ 's' if yr_sections | length != 1 else '' }}
+              </span>
+              <button class="btn btn-sm btn-outline-primary ms-3"
+                      style="font-size:.75rem;padding:.15rem .5rem"
+                      data-bs-toggle="modal" data-bs-target="#addSectionModal"
+                      data-year="{{ yr }}"
+                      onclick="event.stopPropagation()"
+                      title="Add section for {{ yr }}">
+                <i class="bi bi-folder-plus me-1"></i>Add Section
+              </button>
+            </button>
+          </h2>
+          <div id="yearCollapse{{ yr_slug }}"
+               class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
+               aria-labelledby="yearHeading{{ yr_slug }}"
+               data-bs-parent="#yearsAccordion">
+            <div class="accordion-body p-3">
+              {% for sec in yr_sections %}
+              {% set sec_groups = groups | selectattr('section_id', 'equalto', sec.id) | list %}
+              {% set sec_pending_groups = sec_groups | rejectattr('workflow_stage', 'equalto', 'done') | list %}
+              {% set sec_done_groups = sec_groups | selectattr('workflow_stage', 'equalto', 'done') | list %}
+              {% set sec_collapse_id = 'sectionCollapse-' ~ sec.id %}
+              <div class="card border-0 shadow-sm rounded-3 mb-3 workspace-table-card">
+                <div class="card-header section-card-header py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div class="section-card-title">
+                    <span class="fw-semibold"><i class="bi bi-collection-fill me-2 text-primary"></i>Section {{ sec.name }}</span>
+                    <div class="small text-muted mt-1">{{ sec_groups | length }} group{{ 's' if sec_groups | length != 1 else '' }} in this section &middot; {{ sec_pending_groups | length }} pending &middot; {{ sec_done_groups | length }} done</div>
+                  </div>
+                  <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <button class="btn btn-sm btn-outline-secondary fw-semibold section-toggle-btn"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#{{ sec_collapse_id }}"
+                            aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                            aria-controls="{{ sec_collapse_id }}">
+                      <i class="bi bi-chevron-down me-1"></i>Toggle Section
+                    </button>
+                    <button class="btn btn-sm btn-primary fw-semibold"
+                            data-bs-toggle="modal" data-bs-target="#addGroupModal"
+                            data-section-id="{{ sec.id }}"
+                            data-section-name="Section {{ sec.name }}"
+                            data-year="{{ sec.year }}">
+                      <i class="bi bi-person-plus-fill me-1"></i>Add Group
+                    </button>
+                    <form method="POST" action="{{ url_for('coordinator_delete_section', section_id=sec.id) }}"
+                          style="margin:0"
+                          onsubmit="return confirm('Delete Section {{ sec.name }}? Groups inside will be unassigned.')">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn btn-sm btn-outline-danger fw-semibold" title="Delete section"><i class="bi bi-trash-fill me-1"></i>Delete Section</button>
+                    </form>
+                  </div>
+                </div>
+                <div id="{{ sec_collapse_id }}" class="collapse {% if loop.first %}show{% endif %}">
+                  <div class="p-3 p-lg-4">
+                    {{ render_section_groups(sec_groups, 'section-' ~ sec.id) }}
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
         </div>
         {% endfor %}
       </div>
-    </div>
-  </div>
-  {% endfor %}
-  </div>{# /accordion #}
 
-  {# ── Groups with no section ── #}
-  {% set unassigned = groups | rejectattr('section_id') | list %}
-  {% if unassigned %}
-  <div class="mb-5 mt-3">
-    <div class="d-flex align-items-center mb-3">
-      <h5 class="fw-bold mb-0 text-muted"><i class="bi bi-question-circle-fill me-2"></i>Unassigned Groups</h5>
-      <span class="badge bg-secondary ms-2">{{ unassigned | length }}</span>
-      <hr class="flex-grow-1 ms-3 mb-0 opacity-25">
-    </div>
-    <div class="card border-0 shadow-sm rounded-3">
-      {{ render_section_table(unassigned) }}
-    </div>
-  </div>
-  {% endif %}
-
-  {% endif %}<!-- end groups tab -->
-
-  <!-- ==================== SUBMISSIONS TAB ==================== -->
-  {% if active_tab == 'submissions' %}
-
-  <div class="card border-0 shadow-sm rounded-3">
-    <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
-      <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository</h6>
-    </div>
-
-    <div class="px-4 pt-3 pb-2 border-bottom">
-      <div class="row g-2 align-items-end">
-        <div class="col-sm-3">
-          <label class="form-label small fw-semibold mb-1"><i class="bi bi-calendar3 me-1"></i>Year</label>
-          <select id="filterYear" class="form-select form-select-sm">
-            <option value="">All Years</option>
-            {% set years = research | map(attribute='year') | unique | sort(reverse=True) %}
-            {% for yr in years %}
-              <option value="{{ yr }}">{{ yr }}</option>
-            {% endfor %}
-          </select>
+      {% if unassigned_groups %}
+      <div class="mb-5 mt-3">
+        <div class="card border-0 shadow-sm rounded-3 p-4 mb-3 workspace-summary-card">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+              <div class="small text-muted fw-semibold text-uppercase mb-1">Needs Placement</div>
+              <h5 class="fw-bold mb-1">Unassigned Groups</h5>
+              <p class="text-muted small mb-0">These groups exist already, but they still need to be attached to a section so the workspace stays organized.</p>
+            </div>
+            <span class="badge bg-secondary px-3 py-2 rounded-pill">{{ unassigned_groups | length }} waiting</span>
+          </div>
         </div>
-        <div class="col-sm-4">
-          <label class="form-label small fw-semibold mb-1"><i class="bi bi-mortarboard me-1"></i>Program</label>
-          <select id="filterProgram" class="form-select form-select-sm">
-            <option value="">All Programs</option>
-            {% set filter_programs = coord_programs if coord_programs else programs %}
-            {% for prog in filter_programs %}
-              <option value="{{ prog.name | program_abbr }}">{{ prog.name | program_abbr }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-sm-3">
-          <label class="form-label small fw-semibold mb-1"><i class="bi bi-check-circle me-1"></i>Status</label>
-          <select id="filterStatus" class="form-select form-select-sm">
-            <option value="">All Statuses</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-        </div>
-        <div class="col-sm-2">
-          <button id="clearFilters" class="btn btn-sm btn-outline-secondary w-100">
-            <i class="bi bi-x-circle me-1"></i>Clear
-          </button>
+        <div class="card border-0 shadow-sm rounded-3 workspace-table-card">
+          <div class="p-3 p-lg-4">
+            {{ render_section_groups(unassigned_groups, 'unassigned') }}
+          </div>
         </div>
       </div>
-    </div>
+      {% endif %}
 
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0" id="submissionsTable">
-        <thead class="table-dark">
-          <tr>
-            <th width="40">#</th>
-            <th>Research Title</th>
-            <th width="120">Program</th>
-            <th width="140">Group</th>
-            <th width="80">Year</th>
-            <th width="110">Status</th>
-            <th width="150" class="text-center">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in research %}
-          <tr class="submission-row" data-status="{{ r.status }}">
-            <td class="text-muted">{{ loop.index }}</td>
-            <td>
-              <span class="fw-semibold">{{ r.title }}</span>
-              {% if r.objectives %}
-              <div class="mt-1">
-                <small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:80] }}{% if r.objectives|length > 80 %}…{% endif %}</small>
-              </div>
-              {% endif %}
-            </td>
-            <td>
-              {% if r.program_name %}
-              <span class="badge program-pill {{ r.program_name | program_badge_class }} text-wrap small">{{ r.program_name | program_abbr }}</span>
-              {% else %}<span class="text-muted small">—</span>{% endif %}
-            </td>
-            <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
-            <td><span class="badge bg-secondary">{{ r.year }}</span></td>
-            <td>
-              {{ status_badge(r.status) }}
-            </td>
-            <td class="text-center">
-              <span class="text-muted small">—</span>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="text-center text-muted py-5">
-            <i class="bi bi-inbox fs-2 d-block mb-2"></i>No research submissions yet.
-          </td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      {% else %}
+      <div class="card border-0 shadow-sm rounded-3 p-4 mb-4 workspace-intro-card">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Submission Monitoring</div>
+            <h5 class="fw-bold mb-1">Track proposal status across your department</h5>
+            <p class="text-muted mb-0 small">Use the filters to narrow by year, program, or decision status. This view is best for monitoring progress rather than managing sections.</p>
+          </div>
+          <div class="workspace-mini-grid" style="min-width:min(100%, 360px);">
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-warning-emphasis">{{ under_review_count }}</div>
+              <div class="workspace-mini-label">Under Review</div>
+            </div>
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-success">{{ approved_count }}</div>
+              <div class="workspace-mini-label">Approved</div>
+            </div>
+            <div class="workspace-mini-stat">
+              <div class="workspace-mini-value text-danger">{{ research | selectattr('status','equalto','Rejected') | list | length }}</div>
+              <div class="workspace-mini-label">Rejected</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm rounded-3 workspace-table-card">
+        <div class="card-header bg-dark text-white rounded-top-3 py-3 px-4">
+          <h6 class="mb-0 fw-semibold"><i class="bi bi-table me-2"></i>Research Repository</h6>
+        </div>
+
+        <div class="px-4 pt-3 pb-2 border-bottom">
+          <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-calendar3 me-1"></i>Year</label>
+              <select id="filterYear" class="form-select form-select-sm">
+                <option value="">All Years</option>
+                {% set years = research | map(attribute='year') | unique | sort(reverse=True) %}
+                {% for yr in years %}
+                  <option value="{{ yr }}">{{ yr }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-mortarboard me-1"></i>Program</label>
+              <select id="filterProgram" class="form-select form-select-sm">
+                <option value="">All Programs</option>
+                {% set filter_programs = coord_programs if coord_programs else programs %}
+                {% for prog in filter_programs %}
+                  <option value="{{ prog.name | program_abbr }}">{{ prog.name | program_abbr }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-3">
+              <label class="form-label small fw-semibold mb-1"><i class="bi bi-check-circle me-1"></i>Status</label>
+              <select id="filterStatus" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="col-sm-2">
+              <button id="clearFilters" class="btn btn-sm btn-outline-secondary w-100">
+                <i class="bi bi-x-circle me-1"></i>Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0" id="submissionsTable">
+            <thead class="table-dark">
+              <tr>
+                <th width="40">#</th>
+                <th>Research Title</th>
+                <th width="120">Program</th>
+                <th width="140">Group</th>
+                <th width="80">Year</th>
+                <th width="110">Status</th>
+                <th width="150" class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in research %}
+              <tr class="submission-row" data-status="{{ r.status }}">
+                <td class="text-muted">{{ loop.index }}</td>
+                <td>
+                  <span class="fw-semibold">{{ r.title }}</span>
+                  {% if r.objectives %}
+                  <div class="mt-1">
+                    <small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:80] }}{% if r.objectives|length > 80 %}…{% endif %}</small>
+                  </div>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if r.program_name %}
+                  <span class="badge program-pill {{ r.program_name | program_badge_class }} text-wrap small">{{ r.program_name | program_abbr }}</span>
+                  {% else %}<span class="text-muted small">—</span>{% endif %}
+                </td>
+                <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
+                <td><span class="badge bg-secondary">{{ r.year }}</span></td>
+                <td>{{ status_badge(r.status) }}</td>
+                <td class="text-center"><span class="text-muted small">—</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="7" class="text-center text-muted py-5">
+                <i class="bi bi-inbox fs-2 d-block mb-2"></i>No research submissions yet.
+              </td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
     </div>
   </div>
 
-  {% endif %}<!-- end submissions tab -->
-
-</div><!-- /container-fluid -->
+</div>
 
 <!-- ==================== ADD SECTION MODAL ==================== -->
 <div class="modal fade" id="addSectionModal" tabindex="-1" aria-hidden="true">
@@ -590,12 +1093,29 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body p-4">
           {% if panelists %}
+          <div class="rounded-3 border bg-light-subtle px-3 py-3 mb-4">
+            <div class="small text-muted fw-semibold text-uppercase mb-3">Current Panel Assignment</div>
+            <div class="row g-3">
+              <div class="col-md-5">
+                <div class="small text-muted fw-semibold mb-1">Panel Chairman</div>
+                <div class="fw-semibold text-dark" id="assignPanelChairmanName">No chairman assigned yet</div>
+                <div class="form-text mt-1">The chairman leads the panel evaluation.</div>
+              </div>
+              <div class="col-md-7">
+                <div class="small text-muted fw-semibold mb-1">Panel Members</div>
+                <div class="d-flex flex-wrap gap-2" id="assignPanelMemberNames">
+                  <span class="text-muted small fst-italic">No members assigned yet</span>
+                </div>
+                <div class="form-text mt-1">Selected chairman is automatically excluded from members.</div>
+              </div>
+            </div>
+          </div>
           <div class="mb-4">
             <label class="form-label fw-semibold">Panel Chairman</label>
             <select class="form-select" name="chairman_id" id="chairmanSelect">
               <option value="">— None —</option>
               {% for p in panelists %}
-              <option value="{{ p.id }}">{{ p.username }}</option>
+              <option value="{{ p.id }}">{{ p.full_name or p.username }}</option>
               {% endfor %}
             </select>
             <div class="form-text">The chairman leads the panel evaluation.</div>
@@ -608,7 +1128,7 @@
                 <input class="form-check-input member-check" type="checkbox"
                        name="member_ids" value="{{ p.id }}" id="member_{{ p.id }}"
                        data-panelist-id="{{ p.id }}">
-                <label class="form-check-label" for="member_{{ p.id }}">{{ p.username }}</label>
+                <label class="form-check-label" for="member_{{ p.id }}">{{ p.full_name or p.username }}</label>
               </div>
               {% endfor %}
             </div>
@@ -674,12 +1194,12 @@ $(document).ready(function () {
     const table = $('#submissionsTable').DataTable({
       scrollX: true,
       pageLength: 10,
+      lengthChange: false,
       order: [[4, 'desc']],
       columnDefs: [{ orderable: false, targets: [6] }],
       language: {
         search: 'Search:',
         searchPlaceholder: 'Search submissions…',
-        lengthMenu: 'Show _MENU_ entries',
         info: 'Showing _START_–_END_ of _TOTAL_ entries',
         paginate: { previous: '‹', next: '›' },
       },
@@ -758,6 +1278,7 @@ document.getElementById('assignPanelModal').addEventListener('show.bs.modal', fu
   });
 
   updateMemberCheckboxes();
+  updateAssignPanelSummary();
 });
 
 // Hide chairman from member list dynamically
@@ -778,8 +1299,47 @@ function updateMemberCheckboxes() {
   });
 }
 
+function updateAssignPanelSummary() {
+  const chairSel = document.getElementById('chairmanSelect');
+  const chairName = document.getElementById('assignPanelChairmanName');
+  const memberNames = document.getElementById('assignPanelMemberNames');
+  if (!chairSel || !chairName || !memberNames) return;
+
+  const selectedChair = chairSel.options[chairSel.selectedIndex];
+  chairName.textContent = selectedChair && selectedChair.value
+    ? selectedChair.textContent.trim()
+    : 'No chairman assigned yet';
+
+  const selectedMembers = Array.from(document.querySelectorAll('.member-check:checked'));
+  memberNames.innerHTML = '';
+  if (!selectedMembers.length) {
+    const empty = document.createElement('span');
+    empty.className = 'text-muted small fst-italic';
+    empty.textContent = 'No members assigned yet';
+    memberNames.appendChild(empty);
+    return;
+  }
+
+  selectedMembers.forEach(cb => {
+    const badge = document.createElement('span');
+    badge.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
+    const label = cb.closest('.form-check')?.querySelector('.form-check-label');
+    badge.textContent = label ? label.textContent.trim() : cb.value;
+    memberNames.appendChild(badge);
+  });
+}
+
 const chairSel = document.getElementById('chairmanSelect');
-if (chairSel) chairSel.addEventListener('change', updateMemberCheckboxes);
+if (chairSel) {
+  chairSel.addEventListener('change', () => {
+    updateMemberCheckboxes();
+    updateAssignPanelSummary();
+  });
+}
+
+document.querySelectorAll('.member-check').forEach(cb => {
+  cb.addEventListener('change', updateAssignPanelSummary);
+});
 
 // Add Group modal — pre-fill section_id + year from trigger button
 document.getElementById('addGroupModal').addEventListener('show.bs.modal', function (e) {

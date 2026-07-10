@@ -11,7 +11,7 @@ import threading
 from contextlib import contextmanager
 from werkzeug.security import generate_password_hash
 
-from ui_meta import STATUS_DRAFT, STATUS_UNDER_REVIEW
+from ui_meta import STATUS_DRAFT, STATUS_UNDER_REVIEW, get_proposal_section_label
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "db.sqlite")
@@ -213,6 +213,7 @@ def init_db():
                 research_id INTEGER NOT NULL,
                 sender_id   INTEGER,
                 sender_role TEXT,
+                section_key TEXT,
                 message     TEXT    NOT NULL,
                 sent_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
                 FOREIGN KEY (research_id) REFERENCES research(id) ON DELETE CASCADE,
@@ -328,6 +329,11 @@ def init_db():
         ]:
             if col not in research_cols:
                 cur.execute(f"ALTER TABLE research ADD COLUMN {col} {typedef}")
+
+        cur.execute("PRAGMA table_info(proposal_messages)")
+        proposal_message_cols = {r[1] for r in cur.fetchall()}
+        if "section_key" not in proposal_message_cols:
+            cur.execute("ALTER TABLE proposal_messages ADD COLUMN section_key TEXT")
 
         conn.commit()
 
@@ -1676,15 +1682,21 @@ def get_activity_log(dept_id: int | None = None, limit: int = 200) -> list[dict]
 # PROPOSAL MESSAGES (group reply on rejection) helpers
 # ══════════════════════════════════════════════════════════════════════
 
-def add_proposal_message(research_id: int, sender_id: int, sender_role: str, message: str):
+def add_proposal_message(
+    research_id: int,
+    sender_id: int,
+    sender_role: str,
+    message: str,
+    section_key: str | None = None,
+):
     with get_db() as conn:
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO proposal_messages (research_id, sender_id, sender_role, message)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO proposal_messages (research_id, sender_id, sender_role, section_key, message)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (research_id, sender_id, sender_role, message),
+            (research_id, sender_id, sender_role, section_key, message),
         )
         conn.commit()
 
@@ -1703,6 +1715,8 @@ def get_proposal_messages(research_id: int) -> list[dict]:
             (research_id,),
         )
         rows = [dict(r) for r in cur.fetchall()]
+        for row in rows:
+            row["section_label"] = get_proposal_section_label(row.get("section_key"))
         return rows
 
 

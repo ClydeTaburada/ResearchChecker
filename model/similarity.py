@@ -58,6 +58,18 @@ AGENDA_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
+_REJECTION_RISK_WARNING_PCT = 65.0
+_REJECTION_RISK_DANGER_PCT = 80.0
+_TITLE_RECOMMENDATION_NOTICE = (
+    "No safe title recommendations are available for this title right now. "
+    "Revise the core topic, scope, or methodology and run the check again."
+)
+_NON_SWAPPABLE_TITLE_TERMS = {
+    "bsit", "bscs", "bsis", "bsba", "bshm", "bscrim", "bsn", "beed", "bsed",
+    "bsce", "bsee", "bsme", "ict", "it", "cs", "is", "hm", "stem", "abm", "humss",
+    "cict", "cbma", "ccje", "ced", "coe", "chtm", "cas",
+}
+
 
 def get_model():
     global _model
@@ -226,6 +238,59 @@ def _score_interpretation(pct: float) -> str:
     if pct >= 35:
         return "Some thematic overlap — generally acceptable."
     return "Minimal overlap — proposal appears novel."
+
+
+def _classify_rejection_risk(risk_pct: float) -> dict:
+    """Classify title-level rejection risk against previously rejected work."""
+    if risk_pct >= _REJECTION_RISK_DANGER_PCT:
+        return {
+            "label": "High Risk",
+            "color": "danger",
+            "message": (
+                f"Very similar to a previously rejected title ({risk_pct}% match). "
+                "Panelists are likely to reject this again — significant revision recommended."
+            ),
+        }
+    if risk_pct >= _REJECTION_RISK_WARNING_PCT:
+        return {
+            "label": "Moderate Risk",
+            "color": "warning",
+            "message": (
+                f"Some resemblance to a rejected proposal ({risk_pct}% match). "
+                "Consider revising your title to better differentiate your study."
+            ),
+        }
+    return {
+        "label": "Low Risk",
+        "color": "success",
+        "message": (
+            "Your title does not resemble any previously rejected proposal. "
+            "You're clear of prior panel rejections."
+        ),
+    }
+
+
+def _is_locked_title_term(word: str) -> bool:
+    """Return True for title tokens that should never be semantically swapped."""
+    clean = (word or "").strip(".,;:!?()'\"[]{}")
+    if not clean:
+        return True
+
+    lower = clean.lower()
+    if lower in _NON_SWAPPABLE_TITLE_TERMS:
+        return True
+    if any(ch.isdigit() for ch in clean):
+        return True
+
+    alpha = "".join(ch for ch in clean if ch.isalpha())
+    if not alpha:
+        return True
+    if clean.isupper() and len(alpha) <= 8:
+        return True
+    if sum(1 for ch in clean if ch.isupper()) >= 2 and len(clean) <= 10:
+        return True
+
+    return False
 
 
 def _apply_recency_decay(score: float, entry_year: int) -> float:
@@ -770,72 +835,78 @@ def generate_title_recommendations(
                 max_rej = [0.0] * len(candidates)
 
             paired   = list(zip(candidates, max_exist, max_rej))
-            # Keep candidates that are safe from rejection risk (threshold 0.60)
-            # Previously 0.45 was too strict — killed relevant candidates and
-            # replaced them with random unrelated pivot titles.
-            filtered = [(c, me, mr) for c, me, mr in paired if mr < 0.60]
+            filtered = [
+                (c, me, mr) for c, me, mr in paired
+                if round(float(mr) * 100, 1) < _REJECTION_RISK_WARNING_PCT
+            ]
 
-            # If rejection filter wiped everything, keep the original candidates
-            # sorted by lowest rejection risk rather than pivoting to random topics.
-            # Pivot candidates are only used as supplementary additions.
             if not filtered:
-                # Fall back to original candidates sorted by rejection risk (lowest first)
-                paired.sort(key=lambda x: x[2])
-                filtered = paired[:5]
-
-            filtered.sort(key=lambda x: x[1])
-            passed    = [c for c, me, _ in filtered if me < 0.65]
-            fallbacks = [c for c, me, _ in filtered if me >= 0.65]
-            # Attach estimated panel risk (title-only, vs rejected titles) to each rec
-            all_cands = passed + fallbacks
-
-            def _fill_pivot_reason(c: dict, mr: float) -> None:
-                """Fill in the deferred reason for pivot candidates based on actual risk."""
-                pk = c.pop("_pivot_kw", None)
-                if pk is None:
-                    return  # not a pivot candidate — keep its pre-generated reason
-                if mr < 0.45:
-                    c["reason"] = (
-                        f"Pivots to the agenda keyword '{pk}' as the central concept — "
-                        "distinct from all existing and rejected entries. Strong novel angle."
-                    )
-                elif mr < 0.70:
-                    c["reason"] = (
-                        f"Pivots to the agenda keyword '{pk}' as the central concept — "
-                        "moderate semantic similarity with existing entries detected. "
-                        "Refine with a specific application domain or methodology to strengthen."
-                    )
-                else:
-                    c["reason"] = (
-                        f"Pivots to the agenda keyword '{pk}' — similar titles already exist "
-                        "in the database. Add a specific scope, method, or application domain "
-                        "to clearly differentiate this from prior work."
-                    )
-
-            if _rejected_norm:
-                try:
-                    all_cand_stripped = [_strip_title_filler(c["title"]) for c in all_cands]
-                    ac_enc  = _m.encode(all_cand_stripped, convert_to_numpy=True)
-                    ac_rej  = cosine_similarity(ac_enc, rej_enc).max(axis=1)
-                    for c, mr in zip(all_cands, ac_rej):
-                        c["est_risk_pct"] = round(float(mr) * 100, 1)
-                        _fill_pivot_reason(c, mr)
-                except Exception:
-                    for c in all_cands:
-                        c.pop("_pivot_kw", None)
-                        c.setdefault("est_risk_pct", 0.0)
+                candidates = []
             else:
-                for c in all_cands:
-                    _fill_pivot_reason(c, 0.0)
-                    c["est_risk_pct"] = 0.0
-            candidates = all_cands
+                filtered.sort(key=lambda x: x[1])
+                passed = [c for c, me, _ in filtered if me < 0.65]
+                fallbacks = [c for c, me, _ in filtered if me >= 0.65]
+                all_cands = passed + fallbacks
+
+                def _fill_pivot_reason(c: dict, mr: float) -> None:
+                    """Fill in the deferred reason for pivot candidates based on actual risk."""
+                    pk = c.pop("_pivot_kw", None)
+                    if pk is None:
+                        return
+                    if mr < 0.45:
+                        c["reason"] = (
+                            f"Pivots to the agenda keyword '{pk}' as the central concept — "
+                            "distinct from all existing and rejected entries. Strong novel angle."
+                        )
+                    elif mr < 0.70:
+                        c["reason"] = (
+                            f"Pivots to the agenda keyword '{pk}' as the central concept — "
+                            "moderate semantic similarity with existing entries detected. "
+                            "Refine with a specific application domain or methodology to strengthen."
+                        )
+                    else:
+                        c["reason"] = (
+                            f"Pivots to the agenda keyword '{pk}' — similar titles already exist "
+                            "in the database. Add a specific scope, method, or application domain "
+                            "to clearly differentiate this from prior work."
+                        )
+
+                if _rejected_norm:
+                    try:
+                        all_cand_stripped = [_strip_title_filler(c["title"]) for c in all_cands]
+                        ac_enc  = _m.encode(all_cand_stripped, convert_to_numpy=True)
+                        ac_rej  = cosine_similarity(ac_enc, rej_enc).max(axis=1)
+                        for c, mr in zip(all_cands, ac_rej):
+                            risk_pct = round(float(mr) * 100, 1)
+                            risk_meta = _classify_rejection_risk(risk_pct)
+                            c["est_risk_pct"] = risk_pct
+                            c["risk_label"] = risk_meta["label"]
+                            c["risk_color"] = risk_meta["color"]
+                            _fill_pivot_reason(c, mr)
+                    except Exception:
+                        candidates = []
+                    else:
+                        candidates = all_cands
+                else:
+                    for c in all_cands:
+                        _fill_pivot_reason(c, 0.0)
+                        c["est_risk_pct"] = 0.0
+                        c["risk_label"] = "Low Risk"
+                        c["risk_color"] = "success"
+                    candidates = all_cands
         except Exception:
-            pass  # fall back to original order if model is unavailable
+            candidates = []
+
+    for c in candidates:
+        c.setdefault("est_risk_pct", 0.0)
+        c.setdefault("risk_label", "Low Risk")
+        c.setdefault("risk_color", "success")
 
     # Remove exact title duplicates already in the database
     recs = [
         c for c in candidates
         if c["title"].strip().lower() not in existing_normalized
+        and c.get("est_risk_pct", 0.0) < _REJECTION_RISK_WARNING_PCT
     ]
 
     return recs[:5]
@@ -1123,33 +1194,16 @@ def compute_rejection_risk(
     max_idx = int(np.argmax(scores))
     risk_pct = round(float(scores[max_idx]) * 100, 1)
     top_match = rejected_entries[max_idx]["title"]
-    if risk_pct >= 80:
-        label, color = "High Risk", "danger"
-        message = (
-            f"Very similar to a previously rejected title ({risk_pct}% match). "
-            "Panelists are likely to reject this again — significant revision recommended."
-        )
-    elif risk_pct >= 65:
-        label, color = "Moderate Risk", "warning"
-        message = (
-            f"Some resemblance to a rejected proposal ({risk_pct}% match). "
-            "Consider revising your title to better differentiate your study."
-        )
-    else:
-        label, color = "Low Risk", "success"
-        message = (
-            "Your title does not resemble any previously rejected proposal. "
-            "You're clear of prior panel rejections."
-        )
+    risk_meta = _classify_rejection_risk(risk_pct)
     return {
         "risk_pct": risk_pct,
-        "label": label,
-        "color": color,
-        "message": message,
+        "label": risk_meta["label"],
+        "color": risk_meta["color"],
+        "message": risk_meta["message"],
         # Only show the matched rejected title when there's a meaningful
         # resemblance (Moderate/High).  At Low Risk the "closest" match is
         # essentially random noise — showing it confuses users.
-        "top_match": top_match if risk_pct >= 65 else None,
+        "top_match": top_match if risk_pct >= _REJECTION_RISK_WARNING_PCT else None,
     }
 
 
@@ -1374,6 +1428,8 @@ def generate_dynamic_word_swaps(
         clean = w.strip(".,;:!?()'\"").lower()
         if clean in stop or len(clean) <= 3 or _is_filler_word(clean):
             continue
+        if _is_locked_title_term(w):
+            continue
         if clean in similar_text:
             proposed_words.append(w)
 
@@ -1386,7 +1442,13 @@ def generate_dynamic_word_swaps(
     for t in corpus_titles:
         for w in t.lower().split():
             w = w.strip(".,;:!?()'\"")
-            if w not in stop and len(w) > 3 and not _is_filler_word(w) and w not in similar_word_set:
+            if (
+                w not in stop
+                and len(w) > 3
+                and not _is_filler_word(w)
+                and w not in similar_word_set
+                and not _is_locked_title_term(w)
+            ):
                 corpus_words.add(w)
 
     if not corpus_words:
@@ -1414,6 +1476,8 @@ def generate_dynamic_word_swaps(
             if candidate == pw_clean:
                 continue
             if candidate in similar_word_set:
+                continue
+            if _is_locked_title_term(candidate):
                 continue
             if sims[idx] < 0.45:
                 break
@@ -1716,6 +1780,12 @@ def analyze(
         proposed_title, top_similar_titles, verdict["color"], dept_name,
         proposed_objectives, all_existing_titles, rejected_titles,
     )
+    title_recommendation_notice = None
+    if verdict["color"] in ("danger", "warning") and not title_recommendations:
+        title_recommendation_notice = _TITLE_RECOMMENDATION_NOTICE
+        suggestions.append(
+            _TITLE_RECOMMENDATION_NOTICE
+        )
 
     # Word swaps — try dynamic embedding-based swaps first, fall back to dictionary
     word_swaps = generate_dynamic_word_swaps(
@@ -1750,6 +1820,7 @@ def analyze(
         "overall": verdict,
         "suggestions": suggestions,
         "agenda_alignment": agenda_alignment,
+        "title_recommendation_notice": title_recommendation_notice,
         "title_recommendations": title_recommendations,
         "word_swaps": word_swaps,
         "consistency": consistency,

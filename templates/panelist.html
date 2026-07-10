@@ -1,10 +1,212 @@
 {% extends "base.html" %}
 {% from "macros/ui.html" import app_nav, program_chip, status_badge with context %}
 
+{% macro render_group_card(group) -%}
+  {% set stage = group.workflow_stage %}
+  {% if stage == 'review' %}
+    {% set stage_label = 'Needs Review' %}
+    {% set stage_icon = 'hourglass-split' %}
+    {% set stage_badge = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' %}
+    {% set button_class = 'btn-warning text-dark' %}
+    {% set button_icon = 'clipboard-check' %}
+    {% set button_label = 'Open Review Workspace' %}
+    {% set stage_note = group.review_count|string ~ ' title(s) are waiting for your decision.' %}
+    {% set card_class = 'panel-group-card-review' %}
+  {% elif stage == 'done' %}
+    {% set stage_label = 'Done' %}
+    {% set stage_icon = 'check2-circle' %}
+    {% set stage_badge = 'bg-success-subtle text-success border border-success-subtle' %}
+    {% set button_class = 'btn-outline-success' %}
+    {% set button_icon = 'folder2-open' %}
+    {% set button_label = 'Open Group Details' %}
+    {% set stage_note = 'All submitted titles already have final decisions.' %}
+    {% set card_class = 'panel-group-card-done' %}
+  {% else %}
+    {% set stage_label = 'Waiting' %}
+    {% set stage_icon = 'clock-history' %}
+    {% set stage_badge = 'bg-secondary-subtle text-secondary border border-secondary-subtle' %}
+    {% set button_class = 'btn-outline-secondary' %}
+    {% set button_icon = 'folder' %}
+    {% set button_label = 'Open Group Workspace' %}
+    {% set stage_note = 'No submitted titles yet. Check the group details when they are ready.' %}
+    {% set card_class = 'panel-group-card-waiting' %}
+  {% endif %}
+  <div class="card border-0 shadow-sm rounded-3 h-100 {{ card_class }}">
+    <div class="card-body p-4 d-flex flex-column gap-3">
+      <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+        <div>
+          <div class="small text-muted fw-semibold text-uppercase mb-1">Assigned Group</div>
+          <h5 class="fw-bold mb-1">{{ group.group_name or group.username }}</h5>
+          <div class="small text-muted">
+            <i class="bi bi-person-fill-check me-1"></i>{{ group.team_leader or 'No team leader yet' }}
+          </div>
+        </div>
+        <span class="badge {{ stage_badge }} px-3 py-2 rounded-pill">
+          <i class="bi bi-{{ stage_icon }} me-1"></i>{{ stage_label }}
+        </span>
+      </div>
+
+      <div class="d-flex gap-2 flex-wrap align-items-center">
+        {% if group.program_name %}
+        <span class="badge program-pill {{ group.program_name | program_badge_class }}">{{ group.program_name | program_abbr }}</span>
+        {% endif %}
+        {% if group.panel_role == 'chairman' %}
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill">
+          <i class="bi bi-person-workspace me-1"></i>Chairman
+        </span>
+        {% else %}
+        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">
+          <i class="bi bi-person-fill me-1"></i>Member
+        </span>
+        {% endif %}
+      </div>
+
+      <p class="mb-0 small text-muted">{{ stage_note }}</p>
+
+      <div class="row g-2">
+        <div class="col-4">
+          <div class="panel-stat-card">
+            <div class="panel-stat-value text-primary">{{ group.proposal_count }}</div>
+            <div class="panel-stat-label">Submitted</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="panel-stat-card">
+            <div class="panel-stat-value text-warning-emphasis">{{ group.review_count }}</div>
+            <div class="panel-stat-label">Review</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="panel-stat-card">
+            <div class="panel-stat-value text-success">{{ group.done_count }}</div>
+            <div class="panel-stat-label">Done</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card-actions mt-auto d-grid gap-2 d-sm-flex">
+        <a href="{{ url_for('panelist_group_view', group_id=group.id) }}"
+           class="btn {{ button_class }} fw-semibold flex-grow-1">
+          <i class="bi bi-{{ button_icon }} me-1"></i>{{ button_label }}
+        </a>
+        <a href="{{ url_for('print_approval_sheet', group_id=group.id) }}"
+           class="btn btn-outline-primary fw-semibold" target="_blank">
+          <i class="bi bi-file-earmark-text me-1"></i>Approval Sheet
+        </a>
+      </div>
+    </div>
+  </div>
+{%- endmacro %}
+
 {% block title %}ResearchCheck – Panelist Dashboard{% endblock %}
 
 {% block extra_head %}
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" />
+  <style>
+    .panel-sidebar-stack {
+      position: sticky;
+      top: 1rem;
+    }
+    .panel-nav-card,
+    .panel-help-card,
+    .panel-summary-card {
+      border-radius: 1.25rem;
+    }
+    .panel-help-step {
+      display: flex;
+      gap: .75rem;
+      align-items: flex-start;
+      padding: .8rem 0;
+      border-bottom: 1px solid rgba(47, 57, 180, 0.08);
+    }
+    .panel-help-step:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    .panel-help-number {
+      width: 1.8rem;
+      height: 1.8rem;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--rc-primary-soft);
+      color: var(--rc-primary);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .panel-stage-header {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: 1rem;
+    }
+    .panel-stage-header h5 {
+      margin-bottom: 0;
+      font-weight: 700;
+    }
+    .panel-stage-divider {
+      flex: 1;
+      height: 1px;
+      background: rgba(47, 57, 180, 0.12);
+    }
+    .panel-group-card-review {
+      border-left: 6px solid var(--rc-accent) !important;
+    }
+    .panel-group-card-done {
+      border-left: 6px solid #198754 !important;
+    }
+    .panel-group-card-waiting {
+      border-left: 6px solid #6c757d !important;
+    }
+    .panel-stat-card {
+      height: 100%;
+      padding: .85rem .8rem;
+      border-radius: 1rem;
+      border: 1px solid rgba(47, 57, 180, 0.08);
+      background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+      text-align: center;
+    }
+    .panel-stat-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+    .panel-stat-label {
+      margin-top: .2rem;
+      font-size: .68rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--rc-muted);
+    }
+    .panel-workspace-card {
+      border: 1px solid rgba(47, 57, 180, 0.1);
+      border-radius: 1.25rem;
+      background: linear-gradient(135deg, #ffffff 0%, #f7f9ff 100%);
+      box-shadow: var(--rc-shadow-sm);
+    }
+    .panel-empty-state {
+      padding: 3rem 1.5rem;
+      text-align: center;
+    }
+    .panel-empty-icon {
+      width: 4.25rem;
+      height: 4.25rem;
+      border-radius: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(47, 57, 180, 0.08);
+      color: var(--rc-primary);
+      font-size: 1.8rem;
+      margin-bottom: 1rem;
+    }
+    @media (max-width: 992px) {
+      .panel-sidebar-stack {
+        position: static;
+      }
+    }
+  </style>
 {% endblock %}
 
 {% block navbar %}
@@ -33,7 +235,6 @@
 {% block content %}
 <div class="container-fluid px-4 py-4">
 
-  <!-- Flash Messages -->
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       {% for category, message in messages %}
@@ -45,221 +246,282 @@
     {% endif %}
   {% endwith %}
 
-  <!-- Page Hero -->
-  {% set review_count   = research | selectattr('status','equalto','Under Review') | list | length %}
+  {% set review_count = research | selectattr('status','equalto','Under Review') | list | length %}
   {% set approved_count = research | selectattr('status','equalto','Approved') | list | length %}
   {% set rejected_count = research | selectattr('status','equalto','Rejected') | list | length %}
-  <div class="page-hero d-flex justify-content-between align-items-center flex-wrap gap-3">
+  {% set assigned_review_groups = assigned_groups | selectattr('workflow_stage', 'equalto', 'review') | list %}
+  {% set assigned_done_groups = assigned_groups | selectattr('workflow_stage', 'equalto', 'done') | list %}
+  {% set assigned_waiting_groups = assigned_groups | selectattr('workflow_stage', 'equalto', 'waiting') | list %}
+
+  <div class="page-hero mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
-      <div class="text-muted small mb-1"><i class="bi bi-person-workspace text-primary me-1"></i>Panelist Dashboard</div>
+      <div class="text-muted small mb-1"><i class="bi bi-person-workspace text-primary me-1"></i>Panelist Workspace</div>
       <h4 class="fw-bold mb-1">{{ dept_name or (user.department_name or 'Dashboard').split(' – ')[0] }}</h4>
-      <p class="text-muted mb-0 small">{{ user.username }}</p>
+      <p class="text-muted mb-0 small">Start with groups that need review. The workspace below separates what needs action from what is already done.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
       <div class="stat-pill">
-        <div class="sn" style="color:var(--rc-accent-deep)">{{ review_count }}</div>
-        <div class="sl">Under Review</div>
+        <div class="sn" style="color:var(--rc-accent-deep)">{{ assigned_review_groups | length }}</div>
+        <div class="sl">Need Review</div>
       </div>
       <div class="stat-pill">
-        <div class="sn" style="color:#198754">{{ approved_count }}</div>
-        <div class="sl">Approved</div>
+        <div class="sn" style="color:#198754">{{ assigned_done_groups | length }}</div>
+        <div class="sl">Done</div>
       </div>
       <div class="stat-pill">
-        <div class="sn" style="color:#dc3545">{{ rejected_count }}</div>
-        <div class="sl">Rejected</div>
+        <div class="sn" style="color:#6c757d">{{ assigned_waiting_groups | length }}</div>
+        <div class="sl">Waiting</div>
       </div>
     </div>
   </div>
 
-  <!-- Tabs -->
-  <ul class="nav nav-tabs mb-4" id="panelistTabs">
-    <li class="nav-item">
-      <a class="nav-link {% if active_tab == 'all' %}active{% endif %}"
-         href="{{ url_for('panelist_dashboard', active_tab='all') }}">
-        <i class="bi bi-journal-check me-1"></i>All Submissions
-      </a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if active_tab == 'groups' %}active{% endif %}"
-         href="{{ url_for('panelist_dashboard', active_tab='groups') }}">
-        <i class="bi bi-people-fill me-1"></i>My Assigned Groups
-        {% if assigned_groups %}
-          <span class="badge bg-primary ms-1">{{ assigned_groups | length }}</span>
-        {% endif %}
-      </a>
-    </li>
-  </ul>
+  <div class="row g-4 align-items-start">
+    <div class="col-xl-3 col-lg-4">
+      <div class="panel-sidebar-stack">
+        <div class="card border-0 shadow-sm rounded-3 p-3 mb-3 panel-nav-card">
+          <div class="small text-muted fw-semibold text-uppercase mb-2">Navigation</div>
+          <nav class="side-nav nav flex-column gap-1">
+            <a class="nav-link {% if active_tab == 'groups' %}active{% endif %}"
+               href="{{ url_for('panelist_dashboard', active_tab='groups') }}">
+              <i class="bi bi-people-fill"></i>
+              <span>Assigned Groups{% if assigned_review_groups %}<span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">{{ assigned_review_groups | length }}</span>{% endif %}</span>
+            </a>
+            <a class="nav-link {% if active_tab == 'all' %}active{% endif %}"
+               href="{{ url_for('panelist_dashboard', active_tab='all') }}">
+              <i class="bi bi-journal-check"></i>
+              <span>All Submissions<span class="badge bg-primary ms-1" style="font-size:.6rem">{{ research | length }}</span></span>
+            </a>
+            <hr class="my-1 opacity-25">
+            <a class="nav-link" href="{{ url_for('index') }}">
+              <i class="bi bi-search"></i>Run Similarity Check
+            </a>
+            <a class="nav-link" href="{{ url_for('history') }}">
+              <i class="bi bi-clock-history"></i>History
+            </a>
+            <a class="nav-link" href="{{ url_for('profile') }}">
+              <i class="bi bi-person-circle"></i>Profile
+            </a>
+          </nav>
+        </div>
 
-  <!-- ==================== ALL SUBMISSIONS TAB ==================== -->
-  {% if active_tab == 'all' %}
-
-  <!-- Status filter pills -->
-  <div class="d-flex gap-2 mb-3 flex-wrap">
-    <span class="text-muted small fw-semibold align-self-center">Filter:</span>
-    <button class="btn btn-sm btn-dark sub-filter active" data-status="all">All</button>
-    <button class="btn btn-sm btn-outline-warning sub-filter" data-status="Under Review"><i class="bi bi-hourglass-split me-1"></i>Under Review</button>
-    <button class="btn btn-sm btn-outline-success sub-filter" data-status="Approved">✅ Approved</button>
-    <button class="btn btn-sm btn-outline-danger sub-filter" data-status="Rejected">❌ Rejected</button>
-  </div>
-
-  <div class="card border-0 shadow-sm rounded-3">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0" id="allTable">
-        <thead class="table-dark">
-          <tr>
-            <th width="40">#</th>
-            <th>Research Title</th>
-            <th width="130">Program</th>
-            <th width="130">Group</th>
-            <th width="80">Year</th>
-            <th width="110">Status</th>
-            <th width="180" class="text-center">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in research %}
-          <tr class="submission-row" data-status="{{ r.status }}">
-            <td class="text-muted">{{ loop.index }}</td>
-            <td>
-              <span class="fw-semibold">{{ r.title }}</span>
-              {% if r.objectives %}
-              <div class="mt-1"><small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:80] }}{% if r.objectives|length > 80 %}…{% endif %}</small></div>
-              {% endif %}
-            </td>
-            <td>{% if r.program_name %}{{ program_chip(r.program_name, 'text-wrap small') }}{% else %}<span class="text-muted small">—</span>{% endif %}</td>
-            <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
-            <td><span class="badge bg-secondary">{{ r.year }}</span></td>
-            <td>
-              {{ status_badge(r.status) }}
-            </td>
-            <td class="text-center">
-              {% if r.status == 'Under Review' %}
-              <div class="d-flex gap-1 justify-content-center">
-                <button class="btn btn-sm btn-success decision-btn"
-                  data-action="approve"
-                  data-url="{{ url_for('panelist_approve', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-check-lg me-1"></i>Approve
-                </button>
-                <button class="btn btn-sm btn-danger decision-btn"
-                  data-action="reject"
-                  data-url="{{ url_for('panelist_reject', entry_id=r.id) }}"
-                  data-title="{{ r.title | e }}"
-                  data-bs-toggle="modal" data-bs-target="#decisionModal">
-                  <i class="bi bi-x-lg me-1"></i>Reject
-                </button>
-              </div>
-              {% else %}
-                <span class="text-muted small">—</span>
-              {% endif %}
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="text-center text-muted py-5">
-            <i class="bi bi-inbox fs-2 d-block mb-2"></i>No research submissions yet.
-          </td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <div class="card border-0 shadow-sm rounded-3 p-3 panel-help-card">
+          <div class="small text-muted fw-semibold text-uppercase mb-1">How To Use This Page</div>
+          <div class="panel-help-step">
+            <span class="panel-help-number">1</span>
+            <div class="small text-muted">Open a card under <strong class="text-dark">Needs Review</strong>. Those are the groups waiting for your vote.</div>
+          </div>
+          <div class="panel-help-step">
+            <span class="panel-help-number">2</span>
+            <div class="small text-muted">Use <strong class="text-dark">All Submissions</strong> only when you need to search the full department repository.</div>
+          </div>
+          <div class="panel-help-step">
+            <span class="panel-help-number">3</span>
+            <div class="small text-muted">Finished groups stay in <strong class="text-dark">Done</strong> so they do not mix with active work.</div>
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
 
-  {% endif %}<!-- end all tab -->
+    <div class="col-xl-9 col-lg-8">
+      {% if active_tab == 'groups' %}
+      <div class="panel-summary-card panel-workspace-card p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Assigned Group Workspace</div>
+            <h5 class="fw-bold mb-1">Review first, reference later</h5>
+            <p class="text-muted mb-0 small">Your groups are separated below so you can immediately see which ones need action, which ones are finished, and which ones have not submitted yet.</p>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill">{{ assigned_review_groups | length }} Need Review</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">{{ assigned_done_groups | length }} Done</span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2 rounded-pill">{{ assigned_waiting_groups | length }} Waiting</span>
+          </div>
+        </div>
+      </div>
 
-  <!-- ==================== MY ASSIGNED GROUPS TAB ==================== -->
-  {% if active_tab == 'groups' %}
-  <div class="card border-0 shadow-sm rounded-3">
-    <div class="card-header bg-primary text-white rounded-top-3 py-3 px-4 d-flex align-items-center gap-2">
-      <i class="bi bi-people-fill fs-5"></i>
-      <h6 class="mb-0 fw-semibold">Groups Assigned to You</h6>
       {% if assigned_groups %}
-        <span class="badge bg-light text-primary ms-auto">{{ assigned_groups | length }} group(s)</span>
+        {% if assigned_review_groups %}
+        <div class="panel-stage-header">
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill"><i class="bi bi-hourglass-split me-1"></i>Needs Review</span>
+          <h5>Groups Waiting for Your Action</h5>
+          <div class="panel-stage-divider"></div>
+        </div>
+        <div class="row g-3 mb-4">
+          {% for group in assigned_review_groups %}
+          <div class="col-12 col-xl-6">
+            {{ render_group_card(group) }}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if assigned_done_groups %}
+        <div class="panel-stage-header">
+          <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill"><i class="bi bi-check2-circle me-1"></i>Done</span>
+          <h5>Groups With Finalized Decisions</h5>
+          <div class="panel-stage-divider"></div>
+        </div>
+        <div class="row g-3 mb-4">
+          {% for group in assigned_done_groups %}
+          <div class="col-12 col-xl-6">
+            {{ render_group_card(group) }}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if assigned_waiting_groups %}
+        <div class="panel-stage-header">
+          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2 rounded-pill"><i class="bi bi-clock-history me-1"></i>Waiting</span>
+          <h5>Groups That Have Not Submitted Yet</h5>
+          <div class="panel-stage-divider"></div>
+        </div>
+        <div class="row g-3">
+          {% for group in assigned_waiting_groups %}
+          <div class="col-12 col-xl-6">
+            {{ render_group_card(group) }}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% else %}
+      <div class="card border-0 shadow-sm rounded-3 panel-empty-state">
+        <div class="panel-empty-icon"><i class="bi bi-people"></i></div>
+        <h5 class="fw-bold mb-2">No groups assigned yet</h5>
+        <p class="text-muted small mb-0">When your coordinator assigns groups to you, they will appear here in clear Review and Done sections.</p>
+      </div>
+      {% endif %}
+
+      {% else %}
+      <div class="panel-summary-card panel-workspace-card p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+          <div>
+            <div class="small text-muted fw-semibold text-uppercase mb-1">Department Submission Reference</div>
+            <h5 class="fw-bold mb-1">All submissions in one place</h5>
+            <p class="text-muted mb-0 small">Use this view when you need to search across the full department. For everyday work, go back to Assigned Groups.</p>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill">{{ review_count }} Under Review</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">{{ approved_count }} Approved</span>
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill">{{ rejected_count }} Rejected</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 mb-3 flex-wrap">
+        <span class="text-muted small fw-semibold align-self-center">Filter:</span>
+        <button class="btn btn-sm btn-dark sub-filter active" data-status="all">All</button>
+        <button class="btn btn-sm btn-outline-warning sub-filter" data-status="Under Review"><i class="bi bi-hourglass-split me-1"></i>Under Review</button>
+        <button class="btn btn-sm btn-outline-success sub-filter" data-status="Approved"><i class="bi bi-check-circle me-1"></i>Approved</button>
+        <button class="btn btn-sm btn-outline-danger sub-filter" data-status="Rejected"><i class="bi bi-x-circle me-1"></i>Rejected</button>
+      </div>
+
+      <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0" id="allTable">
+            <thead class="table-dark">
+              <tr>
+                <th width="40">#</th>
+                <th>Research Title</th>
+                <th width="130">Program</th>
+                <th width="130">Group</th>
+                <th width="80">Year</th>
+                <th width="110">Status</th>
+                <th width="180" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in research %}
+              <tr class="submission-row" data-status="{{ r.status }}">
+                <td class="text-muted">{{ loop.index }}</td>
+                <td>
+                  <span class="fw-semibold">{{ r.title }}</span>
+                  {% if r.objectives %}
+                  <div class="mt-1"><small class="text-muted"><i class="bi bi-list-check me-1"></i>{{ r.objectives[:80] }}{% if r.objectives|length > 80 %}…{% endif %}</small></div>
+                  {% endif %}
+                </td>
+                <td>{% if r.program_name %}{{ program_chip(r.program_name, 'text-wrap small') }}{% else %}<span class="text-muted small">—</span>{% endif %}</td>
+                <td><span class="text-muted small">{{ r.submitter_group or '(manual)' }}</span></td>
+                <td><span class="badge bg-secondary">{{ r.year }}</span></td>
+                <td>{{ status_badge(r.status) }}</td>
+                <td class="text-center">
+                  {% if r.status == 'Under Review' %}
+                  <div class="d-flex gap-1 justify-content-center flex-wrap">
+                    <button class="btn btn-sm btn-success decision-btn"
+                      data-action="approve"
+                      data-url="{{ url_for('panelist_approve', entry_id=r.id) }}"
+                      data-title="{{ r.title | e }}"
+                      data-bs-toggle="modal" data-bs-target="#decisionModal">
+                      <i class="bi bi-check-lg me-1"></i>Approve
+                    </button>
+                    <button class="btn btn-sm btn-danger decision-btn"
+                      data-action="reject"
+                      data-url="{{ url_for('panelist_reject', entry_id=r.id) }}"
+                      data-title="{{ r.title | e }}"
+                      data-bs-toggle="modal" data-bs-target="#decisionModal">
+                      <i class="bi bi-x-lg me-1"></i>Reject
+                    </button>
+                  </div>
+                  {% else %}
+                  <span class="text-muted small">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="7" class="text-center text-muted py-5">
+                <i class="bi bi-inbox fs-2 d-block mb-2"></i>No research submissions yet.
+              </td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
       {% endif %}
     </div>
-    {% if assigned_groups %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0" id="assignedGroupsTable">
-        <thead class="table-light">
-          <tr>
-            <th>#</th>
-            <th>Group Name</th>
-            <th>Team Leader</th>
-            <th>Program</th>
-            <th class="text-center">Your Role</th>
-            <th class="text-center">Under Review</th>
-            <th class="text-center">Proposals</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for g in assigned_groups %}
-          <tr>
-            <td class="text-muted">{{ loop.index }}</td>
-            <td>
-              <div class="d-flex align-items-center gap-2">
-                {% if g.avatar %}
-                <img src="{{ url_for('static', filename='uploads/avatars/' ~ g.avatar) }}" class="rounded-circle" style="width:32px;height:32px;object-fit:cover;" alt="">
-                {% else %}
-                {% set g_init = (g.group_name or g.username or '?')[0] | upper %}
-                <img src="{{ url_for('static', filename='cict_logo.png') }}" class="rounded-circle border" style="width:32px;height:32px;object-fit:cover;" alt="CICT"
-                     onerror="this.outerHTML='<div class=\'rounded-circle bg-success bg-opacity-15 text-success fw-bold d-flex align-items-center justify-content-center flex-shrink-0\' style=\'width:32px;height:32px;font-size:.8rem;\'>{{ g_init }}</div>'">
-                {% endif %}
-                <span class="fw-semibold">{{ g.group_name or g.username }}</span>
-              </div>
-            </td>
-            <td>{{ g.team_leader or '—' }}</td>
-            <td>
-              {% if g.program_name %}
-                <span class="badge program-pill {{ g.program_name | program_badge_class }}">{{ g.program_name | program_abbr }}</span>
-              {% else %}—{% endif %}
-            </td>
-            <td class="text-center">
-              {% if g.panel_role == 'chairman' %}
-                <span class="badge bg-primary"><i class="bi bi-person-workspace me-1"></i>Chairman</span>
-              {% else %}
-                <span class="badge bg-secondary"><i class="bi bi-person-fill me-1"></i>Member</span>
-              {% endif %}
-            </td>
-            <td class="text-center">
-              {% if g.review_count > 0 %}
-                <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>{{ g.review_count }}</span>
-              {% else %}
-                <span class="text-muted small">—</span>
-              {% endif %}
-            </td>
-            <td class="text-center">
-              <a href="{{ url_for('panelist_group_view', group_id=g.id) }}"
-                 class="btn btn-sm btn-outline-primary fw-semibold">
-                <i class="bi bi-journal-text me-1"></i>View Titles
-              </a>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <div class="card-body text-center py-5">
-      <i class="bi bi-people text-muted" style="font-size:2.5rem;"></i>
-      <p class="text-muted mt-3 mb-0">No groups have been assigned to you yet.<br>
-        <small>Wait for your coordinator to assign you to a panel.</small>
-      </p>
-    </div>
-    {% endif %}
   </div>
-  {% endif %}<!-- end groups tab -->
 
-</div><!-- /container-fluid -->
+</div>
 
 {% set chairman_groups = assigned_groups | selectattr('panel_role', 'equalto', 'chairman') | list %}
 {% if chairman_groups %}
 <div class="toast-container position-fixed top-0 end-0 p-3" id="panelistToastContainer" style="z-index:1085;"></div>
 {% endif %}
 
-<!-- Footer -->
 <footer class="footer-bar text-center py-3">
   <small class="text-muted">ResearchCheck &copy; 2024–2026 &nbsp;|&nbsp; Powered by BGE &amp; Flask</small>
 </footer>
+
+<div class="modal fade" id="decisionModal" tabindex="-1" aria-labelledby="decisionModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-3 overflow-hidden">
+      <div class="modal-header bg-success text-white" id="decisionModalHeader">
+        <h5 class="modal-title fw-bold" id="decisionModalTitle">Decision</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST" id="decisionForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body p-4">
+          <p class="text-muted small mb-1">Proposal:</p>
+          <p class="fw-semibold mb-3" id="decisionProposalTitle"></p>
+          <div class="mb-0">
+            <label class="form-label fw-semibold">
+              Comments / Recommendations
+              <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <textarea class="form-control" name="comment" id="decisionComment" rows="4"
+              placeholder="Enter feedback or recommendations for the student group..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success fw-semibold" id="decisionSubmitBtn">
+            <i class="bi bi-check-circle me-1"></i>Confirm
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 
 {% endblock %}
 
@@ -268,49 +530,53 @@
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script>
+let panelistAllStatusFilter = 'all';
+let panelistAllTable = null;
+
+$.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
+  if (settings.nTable.id !== 'allTable' || panelistAllStatusFilter === 'all' || !panelistAllTable) {
+    return true;
+  }
+  const row = panelistAllTable.row(dataIndex).node();
+  return row ? row.dataset.status === panelistAllStatusFilter : true;
+});
+
 $(document).ready(function () {
-  $('#allTable').DataTable({
-    scrollX: true,
-    pageLength: 15,
-    order: [],
-    columnDefs: [{ orderable: false, targets: [5, 6] }],
-    language: { emptyTable: 'No submissions yet.' },
-    initComplete: function() { this.api().columns.adjust(); }
-  });
-  if ($('#assignedGroupsTable').length) {
-    $('#assignedGroupsTable').DataTable({
+  if ($('#allTable').length) {
+    panelistAllTable = $('#allTable').DataTable({
       scrollX: true,
       pageLength: 15,
+      lengthChange: false,
       order: [],
-      language: { emptyTable: 'No assigned groups.' },
+      columnDefs: [{ orderable: false, targets: [5, 6] }],
+      language: { emptyTable: 'No submissions yet.' },
       initComplete: function() { this.api().columns.adjust(); }
     });
   }
 });
 
-// Status filter buttons
-document.querySelectorAll('.sub-filter').forEach(btn => {
-  btn.addEventListener('click', function () {
-    document.querySelectorAll('.sub-filter').forEach(b => {
-      b.classList.remove('active', 'btn-dark');
+document.querySelectorAll('.sub-filter').forEach(function (button) {
+  button.addEventListener('click', function () {
+    document.querySelectorAll('.sub-filter').forEach(function (candidate) {
+      candidate.classList.remove('active', 'btn-dark');
     });
     this.classList.add('active', 'btn-dark');
-    const status = this.dataset.status;
-    document.querySelectorAll('.submission-row').forEach(row => {
-      row.style.display = (status === 'all' || row.dataset.status === status) ? '' : 'none';
-    });
+    panelistAllStatusFilter = this.dataset.status;
+    if (panelistAllTable) {
+      panelistAllTable.draw();
+    }
   });
 });
 
-// Decision modal
 const decisionModal = document.getElementById('decisionModal');
 if (decisionModal) {
-  decisionModal.addEventListener('show.bs.modal', function (e) {
-    const btn = e.relatedTarget;
-    const action = btn.dataset.action;
-    const url    = btn.dataset.url;
-    const title  = btn.dataset.title;
+  decisionModal.addEventListener('show.bs.modal', function (event) {
+    const button = event.relatedTarget;
+    const action = button.dataset.action;
+    const url = button.dataset.url;
+    const title = button.dataset.title;
     const isApprove = action === 'approve';
+
     document.getElementById('decisionModalTitle').textContent = isApprove ? 'Approve Proposal' : 'Reject Proposal';
     document.getElementById('decisionModalHeader').className =
       'modal-header ' + (isApprove ? 'bg-success text-white' : 'bg-danger text-white');

@@ -10,7 +10,7 @@ from database.db import (
     get_research_by_id, get_research_by_dept_with_submitter,
     get_dept_by_id, get_program_by_id, get_user_by_id,
     get_assigned_groups_for_panelist, get_group_panelists, get_group_chairman,
-    get_submissions_by_group, get_under_review_count_by_group,
+    get_submissions_by_group,
     get_all_research,
     set_research_status, set_rejection_reason,
     update_proposal_comment, get_proposal_messages,
@@ -21,7 +21,45 @@ from database.db import (
     log_activity,
 )
 from routes.helpers import current_user, require_login, require_role
-from ui_meta import STATUS_UNDER_REVIEW
+from ui_meta import STATUS_UNDER_REVIEW, split_proposal_comment
+
+
+def _attach_submission_feedback(submissions: list[dict]):
+    for submission in submissions:
+        messages = get_proposal_messages(submission["id"])
+        submission["messages"] = messages
+        submission["general_messages"] = [m for m in messages if not m.get("section_key")]
+        submission["comment_meta"] = split_proposal_comment(submission.get("comments") or "")
+
+
+def _attach_assigned_group_stats(assigned_groups: list[dict]):
+    for group in assigned_groups:
+        submissions = [
+            submission for submission in get_submissions_by_group(group["id"])
+            if submission.get("status") != "Draft"
+        ]
+        review_count = sum(1 for submission in submissions if submission.get("status") == STATUS_UNDER_REVIEW)
+        approved_count = sum(1 for submission in submissions if submission.get("status") == "Approved")
+        rejected_count = sum(1 for submission in submissions if submission.get("status") == "Rejected")
+        proposal_count = len(submissions)
+
+        group["review_count"] = review_count
+        group["approved_count"] = approved_count
+        group["rejected_count"] = rejected_count
+        group["done_count"] = approved_count + rejected_count
+        group["proposal_count"] = proposal_count
+        group["workflow_stage"] = (
+            "review" if review_count > 0 else
+            "done" if proposal_count > 0 else
+            "waiting"
+        )
+
+    assigned_groups.sort(
+        key=lambda group: (
+            0 if group["workflow_stage"] == "review" else 1 if group["workflow_stage"] == "done" else 2,
+            (group.get("group_name") or group.get("username") or "").lower(),
+        )
+    )
 
 
 def register_panelist_routes(app):
@@ -180,9 +218,7 @@ def register_panelist_routes(app):
         dept = get_dept_by_id(dept_id) if dept_id else None
         dept_name = dept["name"] if dept else ""
         assigned_groups = get_assigned_groups_for_panelist(user["id"])
-
-        for g in assigned_groups:
-            g["review_count"] = get_under_review_count_by_group(g["id"])
+        _attach_assigned_group_stats(assigned_groups)
 
         return render_template(
             "panelist.html",
@@ -277,8 +313,7 @@ def register_panelist_routes(app):
         group["department_name"] = dept["name"] if dept else ""
 
         submissions = get_submissions_by_group(group_id)
-        for s in submissions:
-            s["messages"] = get_proposal_messages(s["id"])
+        _attach_submission_feedback(submissions)
         _attach_panel_vote_state(submissions, group_panel, user["id"])
 
         current_panel = next((p for p in group_panel if p["panelist_id"] == user["id"]), None)

@@ -21,6 +21,15 @@ from database.db import (
 )
 from model.similarity import analyze, compute_rejection_risk, mine_rejection_reasons
 from routes.helpers import current_user, require_login, require_role
+from ui_meta import normalize_proposal_section_key, split_proposal_comment
+
+
+def _attach_submission_feedback(submissions: list[dict]):
+    for submission in submissions:
+        messages = get_proposal_messages(submission["id"])
+        submission["messages"] = messages
+        submission["general_messages"] = [m for m in messages if not m.get("section_key")]
+        submission["comment_meta"] = split_proposal_comment(submission.get("comments") or "")
 
 
 def register_student_routes(app):
@@ -209,11 +218,18 @@ def register_student_routes(app):
             return guard
         user = current_user()
         msg = request.form.get("message", "").strip()
+        section_key = normalize_proposal_section_key(request.form.get("section_key", ""))
         if not msg:
             flash("Message cannot be empty.", "danger")
         else:
             from database.db import add_proposal_message
-            add_proposal_message(research_id, user["id"], user["role"], msg)
+            add_proposal_message(
+                research_id,
+                user["id"],
+                user["role"],
+                msg,
+                section_key=section_key,
+            )
         next_url = request.form.get("next") or request.referrer or url_for("index")
         return redirect(next_url)
 
@@ -297,8 +313,7 @@ def register_student_routes(app):
                 user["program_name"] = prog["name"] if prog else ""
 
         submissions = get_submissions_by_group(user["id"])
-        for s in submissions:
-            s["messages"] = get_proposal_messages(s["id"])
+        _attach_submission_feedback(submissions)
         panel = get_group_panelists(user["id"])
         panelists = get_panelists_by_dept(user["department_id"]) if user.get("department_id") else []
 

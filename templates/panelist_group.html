@@ -1,6 +1,67 @@
 {% extends "base.html" %}
 {% from "macros/ui.html" import app_nav, status_badge with context %}
 
+{% macro similarity_label(value) -%}
+  {%- if value is none -%}Not available
+  {%- elif value >= 90 -%}Identical
+  {%- elif value >= 80 -%}Very Similar
+  {%- elif value >= 75 -%}Similar
+  {%- elif value >= 55 -%}Moderate
+  {%- elif value >= 40 -%}Somewhat Related
+  {%- else -%}Distinct
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro render_section_feedback(submission_id, section_key, section_label, messages, read_only, next_url) -%}
+  {% set section_messages = messages | selectattr('section_key', 'equalto', section_key) | list %}
+  <div class="section-feedback">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+      <div class="small fw-semibold text-uppercase text-muted">Panel Comments on {{ section_label }}</div>
+      {% if section_messages %}
+      <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ section_messages | length }}</span>
+      {% endif %}
+    </div>
+    {% if section_messages %}
+      {% for message in section_messages %}
+      <div class="section-feedback-card small mb-2">
+        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <div class="fw-semibold">{{ message.full_name or message.username or 'Panel Member' }}</div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-light text-dark border">{{ message.sender_role | replace('_', ' ') | title }}</span>
+            <span class="text-muted" style="font-size:.72rem;">{{ message.sent_at }}</span>
+          </div>
+        </div>
+        <div class="mt-2 preserve-lines">{{ message.message }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="mb-2 text-muted fst-italic small">No section-specific comments yet.</p>
+    {% endif %}
+    {% if not read_only %}
+    <button class="btn btn-sm btn-outline-primary section-feedback-toggle" type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#section-comment-{{ submission_id }}-{{ section_key }}"
+            aria-expanded="false">
+      <i class="bi bi-chat-left-text me-1"></i>Comment on this section
+    </button>
+    <div class="collapse mt-2" id="section-comment-{{ submission_id }}-{{ section_key }}">
+      <form method="POST" action="{{ url_for('send_proposal_message', research_id=submission_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <input type="hidden" name="section_key" value="{{ section_key }}">
+        <textarea class="form-control form-control-sm rounded-3" name="message" rows="2"
+                  placeholder="Add section-specific feedback for the group..." required></textarea>
+        <div class="d-flex justify-content-end mt-2">
+          <button class="btn btn-primary btn-sm rounded-3 px-3">
+            <i class="bi bi-send-fill me-1"></i>Send Section Comment
+          </button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
 {% block title %}ResearchCheck – {{ group.group_name or group.username }} Proposals{% endblock %}
 
 {% block navbar %}
@@ -160,6 +221,9 @@
     {% elif s.status == 'Rejected' %}{% set accent_cls = 'danger' %}
     {% elif s.status == 'Under Review' %}{% set accent_cls = 'warning' %}
     {% else %}{% set accent_cls = 'secondary' %}{% endif %}
+    {% set has_similarity = sim_reports is defined and sim_reports[s.id] is defined %}
+    {% set rpt = sim_reports[s.id] if has_similarity else none %}
+    {% set section_comment_count = s.messages | selectattr('section_key') | list | length %}
 
     <div class="tab-pane fade {% if loop.first %}show active{% endif %}"
          id="panel-{{ s.id }}" role="tabpanel" aria-labelledby="tab-{{ s.id }}">
@@ -280,14 +344,27 @@
           </div>
 
           <!-- Comments -->
-          <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }}">
-            <div class="text-muted small fw-semibold mb-1">
-              <i class="bi bi-chat-quote-fill text-primary me-1"></i>Comments / Recommendations
+          {% set comment_meta = s.comment_meta or {'label': 'Comments', 'body': s.comments or '', 'source': None} %}
+          <div class="mt-3 p-3 rounded-3 border border-{{ accent_cls }} proposal-jump-block" id="proposal-note-{{ s.id }}">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
+              <div class="text-muted small fw-semibold">
+                <i class="bi bi-chat-quote-fill text-primary me-1"></i>{{ comment_meta.label }}
+              </div>
+              {% if comment_meta.source == 'group' %}
+              <span class="badge bg-info-subtle text-info border border-info-subtle">Similarity Differentiation Note</span>
+              {% elif comment_meta.source == 'panel' %}
+              <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Saved with Final Decision</span>
+              {% endif %}
             </div>
-            {% if s.comments %}
-              <p class="mb-0">{{ s.comments }}</p>
+            {% if comment_meta.source == 'group' %}
+              <p class="mb-2 text-muted small">The group submitted this note to explain how their proposal differs from similar titles.</p>
+            {% elif comment_meta.source == 'panel' %}
+              <p class="mb-2 text-muted small">This note was recorded as part of the panel decision flow.</p>
+            {% endif %}
+            {% if comment_meta.body %}
+              <p class="mb-0 preserve-lines">{{ comment_meta.body }}</p>
             {% else %}
-              <p class="mb-0 text-muted fst-italic small">No comments or recommendations yet.</p>
+              <p class="mb-0 text-muted fst-italic small">No proposal notes yet.</p>
             {% endif %}
           </div>
         </div><!-- /card-header -->
@@ -296,131 +373,226 @@
         <div class="card-body px-4 py-4">
           <div class="row g-4">
 
+            <div class="col-xl-3">
+              <div class="proposal-sidebar-stack">
+                <div class="proposal-sidebar-card p-3 mb-3">
+                  <div class="small text-muted fw-semibold text-uppercase mb-2">Quick View</div>
+                  <div class="proposal-summary-row">
+                    <span>Status</span>
+                    <strong>{{ s.status }}</strong>
+                  </div>
+                  <div class="proposal-summary-row">
+                    <span>Your Vote</span>
+                    <strong>{{ s.current_user_vote if s.current_user_vote is defined else 'Pending' }}</strong>
+                  </div>
+                  <div class="proposal-summary-row">
+                    <span>Section Comments</span>
+                    <strong>{{ section_comment_count }}</strong>
+                  </div>
+                  <div class="proposal-summary-row">
+                    <span>Top Match</span>
+                    <strong>
+                      {% if has_similarity and rpt.results %}
+                        {{ '%.1f' | format(rpt.results[0].score) }}%
+                      {% else %}
+                        —
+                      {% endif %}
+                    </strong>
+                  </div>
+                </div>
+
+                <div class="proposal-sidebar-card p-3 mb-3">
+                  <div class="small text-muted fw-semibold text-uppercase mb-2">Jump To</div>
+                  <nav class="side-nav nav flex-column gap-1 proposal-anchor-nav">
+                    <a class="nav-link" href="#proposal-{{ s.id }}"><i class="bi bi-card-heading"></i>Proposal Overview</a>
+                    {% if s.panel_votes is defined %}
+                    <a class="nav-link" href="#vote-board-{{ s.id }}"><i class="bi bi-clipboard-data"></i>Decision Tracker</a>
+                    {% endif %}
+                    <a class="nav-link" href="#proposal-note-{{ s.id }}"><i class="bi bi-chat-quote"></i>Group Note</a>
+                    <a class="nav-link" href="#proposal-fields-{{ s.id }}"><i class="bi bi-ui-checks-grid"></i>Proposal Fields</a>
+                    {% if has_similarity %}
+                    <a class="nav-link" href="#proposal-similarity-{{ s.id }}"><i class="bi bi-bar-chart"></i>Similarity Report</a>
+                    {% endif %}
+                    <a class="nav-link" href="#proposal-thread-{{ s.id }}"><i class="bi bi-chat-dots"></i>Group Thread</a>
+                  </nav>
+                </div>
+
+                <div class="proposal-sidebar-card p-3">
+                  <div class="small text-muted fw-semibold text-uppercase mb-2">Field Navigation</div>
+                  <div class="proposal-anchor-list">
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-research_agenda">Research Agenda</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-research_gap">Research Gap</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-overview">Current Technology</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-purpose_statement">Purpose Statement</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-supporting_theories">Supporting Theories</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-supporting_literature">Supporting Literature</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-supporting_systems">Supporting Systems</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-references_text">References</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-objectives">Objectives</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-benefits">Benefits</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-scope">Scope</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-limitations">Limitations</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-target_users">Target Users</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-sdgs">SDGs</a>
+                    <a class="proposal-anchor-link" href="#section-{{ s.id }}-contribution">Contribution</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-xl-9">
+              <div class="row g-4" id="proposal-fields-{{ s.id }}">
+
             <div class="col-md-6">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-research_agenda">
                 <div class="section-label"><i class="bi bi-grid-3x3-gap-fill text-info me-1"></i>Research Agenda</div>
                 {% if s.research_agenda %}<p class="mb-0">{{ s.research_agenda }}</p>
                 {% else %}<p class="mb-0 placeholder-text">e.g. Image Processing, Computer Vision, Game Development…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'research_agenda', 'Research Agenda', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-research_gap">
                 <div class="section-label"><i class="bi bi-search text-warning me-1"></i>Research Gap</div>
                 {% if s.research_gap %}<p class="mb-0 preserve-lines">{{ s.research_gap }}</p>
                 {% else %}<p class="mb-0 placeholder-text">A problem not yet answered by existing studies…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'research_gap', 'Research Gap', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-12">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-overview">
                 <div class="section-label"><i class="bi bi-cpu-fill text-primary me-1"></i>Overview of the Current State of the Technology</div>
                 {% if s.overview %}<p class="mb-0 preserve-lines">{{ s.overview }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Describe the existing technology landscape related to your study…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'overview', 'Overview of the Current State of the Technology', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-12">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-purpose_statement">
                 <div class="section-label"><i class="bi bi-bullseye text-danger me-1"></i>Purpose Statement</div>
                 {% if s.purpose_statement %}<p class="mb-0 preserve-lines">{{ s.purpose_statement }}</p>
                 {% else %}<p class="mb-0 placeholder-text">The purpose of this thesis study is…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'purpose_statement', 'Purpose Statement', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-supporting_theories">
                 <div class="section-label"><i class="bi bi-book-fill me-1"></i>Supporting Theories</div>
                 <div class="text-muted small mb-2 fst-italic">Identify at least 2 theories with proponents and brief discussion.</div>
                 {% if s.supporting_theories %}<p class="mb-0 preserve-lines">{{ s.supporting_theories }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Theory 1: … Theory 2: …</p>{% endif %}
+                {{ render_section_feedback(s.id, 'supporting_theories', 'Supporting Theories', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-supporting_literature">
                 <div class="section-label"><i class="bi bi-journal-bookmark-fill me-1"></i>Supporting Literature</div>
                 <div class="text-muted small mb-2 fst-italic">Identify at least 2 literature references and briefly discuss.</div>
                 {% if s.supporting_literature %}<p class="mb-0 preserve-lines">{{ s.supporting_literature }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Literature 1: … Literature 2: …</p>{% endif %}
+                {{ render_section_feedback(s.id, 'supporting_literature', 'Supporting Literature', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-12">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-supporting_systems">
                 <div class="section-label"><i class="bi bi-diagram-3-fill text-success me-1"></i>Supporting Systems / Studies</div>
                 <div class="text-muted small mb-2 fst-italic">Minimum of 2 systems/studies — relate each to your study.</div>
                 {% if s.supporting_systems %}<p class="mb-0 preserve-lines">{{ s.supporting_systems }}</p>
                 {% else %}<p class="mb-0 placeholder-text">System 1: … System 2: …</p>{% endif %}
+                {{ render_section_feedback(s.id, 'supporting_systems', 'Supporting Systems / Studies', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-12">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-references_text">
                 <div class="section-label"><i class="bi bi-link-45deg text-secondary me-1"></i>References <span class="text-muted fw-normal">(APA Format, alphabetical order)</span></div>
                 {% if s.references_text %}<p class="mb-0 preserve-lines">{{ s.references_text }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Author, A. A. (Year). Title of work. Publisher.</p>{% endif %}
+                {{ render_section_feedback(s.id, 'references_text', 'References', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-objectives">
                 <div class="section-label"><i class="bi bi-list-check text-primary me-1"></i>Objectives</div>
                 {% if s.objectives %}<p class="mb-0 preserve-lines">{{ s.objectives }}</p>
                 {% else %}<p class="mb-0 placeholder-text">{{ s.title }}</p>{% endif %}
+                {{ render_section_feedback(s.id, 'objectives', 'Objectives', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-benefits">
                 <div class="section-label"><i class="bi bi-stars text-warning me-1"></i>Benefits / Significance of the Study</div>
                 {% if s.benefits %}<p class="mb-0 preserve-lines">{{ s.benefits }}</p>
                 {% else %}<p class="mb-0 placeholder-text">This study is significant for the following stakeholders…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'benefits', 'Benefits / Significance of the Study', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-scope">
                 <div class="section-label"><i class="bi bi-arrows-fullscreen text-info me-1"></i>Scope</div>
                 {% if s.scope %}<p class="mb-0 preserve-lines">{{ s.scope }}</p>
                 {% else %}<p class="mb-0 placeholder-text">{{ s.title }}</p>{% endif %}
+                {{ render_section_feedback(s.id, 'scope', 'Scope', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-limitations">
                 <div class="section-label"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Limitations</div>
                 {% if s.limitations %}<p class="mb-0 preserve-lines">{{ s.limitations }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Describe the study's constraints and limitations…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'limitations', 'Limitations', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <div class="proposal-section h-100">
+              <div class="proposal-section proposal-jump-block h-100" id="section-{{ s.id }}-target_users">
                 <div class="section-label"><i class="bi bi-people-fill text-success me-1"></i>Target Users</div>
                 {% if s.target_users %}<p class="mb-0 preserve-lines">{{ s.target_users }}</p>
                 {% else %}<p class="mb-0 placeholder-text">Who will benefit from this system?</p>{% endif %}
+                {{ render_section_feedback(s.id, 'target_users', 'Target Users', s.messages, read_only, request.url) }}
               </div>
             </div>
 
             <div class="col-12">
-              <div class="proposal-section">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-sdgs">
                 <div class="section-label"><i class="bi bi-globe2 text-primary me-1"></i>UN's Sustainable Development Goals (SDGs)</div>
                 <div class="text-muted small mb-2 fst-italic">How your research will contribute to the field.</div>
                 {% if s.sdgs %}<p class="mb-0 preserve-lines">{{ s.sdgs }}</p>
                 {% else %}<p class="mb-0 placeholder-text">e.g. SDG 9: Industry, Innovation and Infrastructure…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'sdgs', "UN's Sustainable Development Goals (SDGs)", s.messages, read_only, request.url) }}
               </div>
             </div>
+
+            <div class="col-12">
+              <div class="proposal-section proposal-jump-block" id="section-{{ s.id }}-contribution">
+                <div class="section-label"><i class="bi bi-lightbulb text-warning me-1"></i>How the Research Will Contribute to the Field</div>
+                {% if s.contribution %}<p class="mb-0 preserve-lines">{{ s.contribution }}</p>
+                {% else %}<p class="mb-0 placeholder-text">Describe how your research will contribute to the field…</p>{% endif %}
+                {{ render_section_feedback(s.id, 'contribution', 'How the Research Will Contribute to the Field', s.messages, read_only, request.url) }}
+              </div>
+            </div>
+
+              </div><!-- /field row -->
+            </div><!-- /field column -->
 
           </div><!-- /row -->
         </div><!-- /card-body -->
 
         <!-- ── AI Similarity Report ── -->
-        {% if sim_reports is defined and sim_reports[s.id] is defined %}
-        {% set rpt = sim_reports[s.id] %}
-        <div class="border-top px-4 py-3" style="background:var(--rc-surface-alt);">
+        {% if has_similarity %}
+        <div class="border-top px-4 py-3 proposal-jump-block" id="proposal-similarity-{{ s.id }}" style="background:var(--rc-surface-alt);">
           <button class="btn btn-sm btn-outline-primary fw-semibold w-100 text-start d-flex justify-content-between align-items-center"
-                  type="button" data-bs-toggle="collapse" data-bs-target="#simReport-{{ s.id }}" aria-expanded="false">
+                  type="button" data-bs-toggle="collapse" data-bs-target="#simReport-{{ s.id }}" aria-expanded="true">
             <span>
               <i class="bi bi-bar-chart-fill me-2"></i><strong>AI Similarity Report</strong>
               <span class="badge ms-2
@@ -438,7 +610,7 @@
             </span>
             <i class="bi bi-chevron-down small"></i>
           </button>
-          <div class="collapse mt-3" id="simReport-{{ s.id }}">
+          <div class="collapse show mt-3" id="simReport-{{ s.id }}">
             <div class="alert alert-{{ rpt.overall.color }} {% if rpt.overall.color == 'warning' %}text-dark{% endif %} py-2 px-3 rounded-3 mb-3 small">
               <strong>{{ rpt.overall.icon }} {{ rpt.overall.message }}</strong>
             </div>
@@ -451,7 +623,11 @@
                     <th>Similar Title</th>
                     <th width="56">Year</th>
                     <th width="86">Status</th>
-                    <th width="160">Similarity</th>
+                    <th width="120">Overall Match</th>
+                    <th width="88">Title</th>
+                    <th width="88">Objectives</th>
+                    <th width="88">Scope</th>
+                    <th width="170">Comparison Report</th>
                     <th width="110">Verdict</th>
                   </tr>
                 </thead>
@@ -461,61 +637,6 @@
                     <td class="text-muted">{{ loop.index }}</td>
                     <td>
                       <span class="fw-semibold">{{ item.title | truncate(80, True, '…') }}</span>
-                      {% if item.title_sim is not none %}
-                      <button class="btn btn-link btn-sm p-0 ms-1 text-muted"
-                              type="button"
-                              data-bs-toggle="collapse"
-                              data-bs-target="#pg-breakdown-{{ s.id }}-{{ loop.index }}"
-                              style="font-size:.68rem; text-decoration:none;">
-                        <i class="bi bi-bar-chart-line"></i>
-                      </button>
-                      <div class="collapse mt-1" id="pg-breakdown-{{ s.id }}-{{ loop.index }}">
-                        <div class="border rounded-2 p-2 bg-white" style="font-size:.72rem;">
-                          {% macro pg_sim_label(v) %}
-                            {% if v >= 90 %}Identical{% elif v >= 80 %}Very Similar{% elif v >= 75 %}Similar{% elif v >= 55 %}Moderate{% elif v >= 40 %}Somewhat Related{% else %}Distinct{% endif %}
-                          {% endmacro %}
-                          <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="text-muted" style="width:66px;">Title</span>
-                            <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 75 %}warning{% else %}success{% endif %}"
-                                   data-sim-width="{{ item.title_sim }}"></div>
-                            </div>
-                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.title_sim }}%</span>
-                            <span class="badge bg-{% if item.title_sim >= 90 %}danger{% elif item.title_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.title_sim) }}</span>
-                          </div>
-                          <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="text-muted" style="width:66px;">Objectives</span>
-                            <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 75 %}warning{% else %}success{% endif %}"
-                                   data-sim-width="{{ item.obj_sim }}"></div>
-                            </div>
-                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.obj_sim }}%</span>
-                            <span class="badge bg-{% if item.obj_sim >= 90 %}danger{% elif item.obj_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.obj_sim) }}</span>
-                          </div>
-                          <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="text-muted" style="width:66px;">Scope</span>
-                            <div class="progress flex-grow-1" style="height:5px;">
-                              <div class="progress-bar bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 75 %}warning{% else %}success{% endif %}"
-                                   data-sim-width="{{ item.scope_sim }}"></div>
-                            </div>
-                            <span class="fw-semibold" style="width:40px; text-align:right;">{{ item.scope_sim }}%</span>
-                            <span class="badge bg-{% if item.scope_sim >= 90 %}danger{% elif item.scope_sim >= 75 %}warning text-dark{% else %}success{% endif %}" style="font-size:.6rem; width:86px;">{{ pg_sim_label(item.scope_sim) }}</span>
-                          </div>
-                          {% if item.objectives %}
-                          <div class="mt-2 pt-1 border-top">
-                            <div class="text-muted mb-1" style="font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;">Their Objectives</div>
-                            <small class="text-secondary"><i class="bi bi-list-check me-1"></i>{{ item.objectives[:180] }}{% if item.objectives|length > 180 %}…{% endif %}</small>
-                          </div>
-                          {% endif %}
-                          {% if item.scope %}
-                          <div class="mt-1 pt-1 border-top">
-                            <div class="text-muted mb-1" style="font-size:.65rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;">Their Scope</div>
-                            <small class="text-secondary"><i class="bi bi-bounding-box me-1"></i>{{ item.scope[:180] }}{% if item.scope|length > 180 %}…{% endif %}</small>
-                          </div>
-                          {% endif %}
-                        </div>
-                      </div>
-                      {% endif %}
                       {% if item.interpretation %}
                       <div><small class="text-muted" style="font-size:.7rem;">{{ item.interpretation }}</small></div>
                       {% endif %}
@@ -533,6 +654,46 @@
                         </div>
                         <span class="fw-bold text-{{ item.color }} small">{{ '%.1f' | format(item.score) }}%</span>
                       </div>
+                    </td>
+                    <td>
+                      {% if item.title_sim is not none %}
+                      <div class="fw-semibold small">{{ '%.1f' | format(item.title_sim) }}%</div>
+                      <div class="text-muted" style="font-size:.7rem;">{{ similarity_label(item.title_sim) }}</div>
+                      {% else %}
+                      <span class="text-muted small">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if item.obj_sim is not none %}
+                      <div class="fw-semibold small">{{ '%.1f' | format(item.obj_sim) }}%</div>
+                      <div class="text-muted" style="font-size:.7rem;">{{ similarity_label(item.obj_sim) }}</div>
+                      {% else %}
+                      <span class="text-muted small">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if item.scope_sim is not none %}
+                      <div class="fw-semibold small">{{ '%.1f' | format(item.scope_sim) }}%</div>
+                      <div class="text-muted" style="font-size:.7rem;">{{ similarity_label(item.scope_sim) }}</div>
+                      {% else %}
+                      <span class="text-muted small">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if item.title_sim is not none %}
+                      <button class="comparison-detail-btn btn btn-sm btn-outline-secondary fw-semibold" type="button"
+                              data-item='{{ item | tojson | e }}'
+                              data-proposed-title='{{ s.title | tojson | e }}'
+                              data-proposed-objectives='{{ (s.objectives or '') | tojson | e }}'
+                              data-proposed-scope='{{ (s.scope or '') | tojson | e }}'
+                              data-bs-toggle="modal"
+                              data-bs-target="#breakdownModal"
+                              aria-expanded="false">
+                        <i class="bi bi-file-earmark-bar-graph me-1"></i>View Comparison
+                      </button>
+                      {% else %}
+                      <span class="text-muted small">—</span>
+                      {% endif %}
                     </td>
                     <td>
                       <span class="badge rounded-3
@@ -555,10 +716,10 @@
         {% endif %}
 
         <!-- Message thread -->
-        <div class="card-footer bg-white border-top px-4 py-3">
-          {% if s.messages %}
+        <div class="card-footer bg-white border-top px-4 py-3 proposal-jump-block" id="proposal-thread-{{ s.id }}">
+          {% if s.general_messages %}
           <div class="mb-3">
-            {% for m in s.messages %}
+            {% for m in s.general_messages %}
             <div class="d-flex gap-2 mb-2 {% if m.sender_role in ('coordinator','panelist','admin','dept_admin') %}justify-content-start{% else %}justify-content-end{% endif %}">
               <div class="px-3 py-2 rounded-3 small shadow-sm
                    {% if m.sender_role in ('coordinator','panelist','admin','dept_admin') %}bubble-out{% else %}bubble-in{% endif %}"
@@ -585,7 +746,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.url }}">
             <input type="text" class="form-control form-control-sm rounded-3" name="message"
-                   placeholder="Send a message to the group…" required />
+                   placeholder="Send a general message to the group..." required />
             <button class="btn btn-primary btn-sm rounded-3 px-3 flex-shrink-0">
               <i class="bi bi-send-fill"></i>
             </button>
@@ -610,7 +771,129 @@
 
 </div><!-- /container-fluid -->
 
+<!-- ==================== BREAKDOWN MODAL ==================== -->
+<div class="modal fade" id="breakdownModal" tabindex="-1" aria-labelledby="breakdownModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 rounded-3 overflow-hidden">
+      <div class="modal-header py-2 px-4" id="breakdownModalHeader">
+        <h6 class="modal-title fw-bold" id="breakdownModalLabel">Field-by-Field Comparison</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="px-4 pt-3 pb-2 border-bottom" id="breakdownScoreBars" style="background:var(--rc-surface-alt);"></div>
+      <div class="modal-body p-0 comparison-modal-body">
+        <div class="row g-0">
+          <div class="col-md-6 p-4 modal-side modal-side-proposed">
+            <p class="rc-label mb-3 text-primary"><i class="bi bi-people-fill me-1"></i>Group Proposal</p>
+            <div class="mb-3">
+              <p class="rc-label mb-1">Title</p>
+              <p class="mb-0 fw-semibold lh-sm" id="modal-my-title"></p>
+            </div>
+            <div class="mb-3">
+              <p class="rc-label mb-1">Objectives</p>
+              <p class="mb-0 small text-secondary preserve-lines" id="modal-my-objectives"></p>
+            </div>
+            <div>
+              <p class="rc-label mb-1">Scope</p>
+              <p class="mb-0 small text-secondary preserve-lines" id="modal-my-scope"></p>
+            </div>
+          </div>
+          <div class="col-md-6 p-4 modal-side" id="modal-existing-col">
+            <p class="rc-label mb-3" id="modal-existing-label"><i class="bi bi-files me-1"></i>Existing Study</p>
+            <div class="mb-3">
+              <p class="rc-label mb-1">Title</p>
+              <p class="mb-0 fw-semibold lh-sm" id="modal-ex-title"></p>
+            </div>
+            <div class="mb-3">
+              <p class="rc-label mb-1">Objectives</p>
+              <p class="mb-0 small text-secondary preserve-lines" id="modal-ex-objectives"></p>
+            </div>
+            <div>
+              <p class="rc-label mb-1">Scope</p>
+              <p class="mb-0 small text-secondary preserve-lines" id="modal-ex-scope"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer py-2 px-4">
+        <span class="text-muted small me-auto" id="modal-meta"></span>
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <style>
+.rc-label {
+  font-size:.65rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  color:#9ca3af;
+  line-height:1;
+}
+.proposal-sidebar-stack {
+  position: sticky;
+  top: 1rem;
+}
+.proposal-sidebar-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f9fbff 100%);
+  border: 1px solid rgba(47, 57, 180, 0.1);
+  border-radius: 1rem;
+  box-shadow: var(--rc-shadow-sm);
+}
+.proposal-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .45rem 0;
+  border-bottom: 1px solid rgba(47, 57, 180, 0.08);
+  font-size: .84rem;
+}
+.proposal-summary-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.proposal-summary-row span {
+  color: #6c757d;
+}
+.proposal-summary-row strong {
+  color: #212529;
+  text-align: right;
+}
+.proposal-anchor-nav .nav-link {
+  padding-block: .7rem;
+}
+.proposal-anchor-list {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: .15rem;
+}
+.proposal-anchor-link {
+  display: block;
+  border-radius: .8rem;
+  padding: .55rem .75rem;
+  color: #48516d;
+  text-decoration: none;
+  font-size: .84rem;
+  font-weight: 600;
+  background: rgba(47, 57, 180, 0.03);
+  border: 1px solid transparent;
+  transition: background-color var(--rc-transition), color var(--rc-transition), border-color var(--rc-transition), transform var(--rc-transition);
+}
+.proposal-anchor-link:hover {
+  color: var(--rc-primary);
+  background: var(--rc-primary-soft);
+  border-color: rgba(47, 57, 180, 0.12);
+  transform: translateX(2px);
+}
+.proposal-jump-block,
+.proposal-section {
+  scroll-margin-top: 96px;
+}
 .proposal-section {
   background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
   border: 1px solid rgba(47, 57, 180, 0.12);
@@ -630,6 +913,57 @@
   font-style: italic;
   font-size: .85rem;
 }
+mark.overlap-highlight {
+  background: rgba(255,242,8,.45);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.bar-field-name {
+  width: 76px;
+  font-size: .75rem;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+.comparison-modal-body {
+  max-height: min(70vh, 760px);
+  overflow-y: auto;
+}
+.modal-side { min-width: 0; }
+.modal-side-proposed {
+  background: rgba(47,57,180,.04);
+  border-right: 1px solid rgba(47,57,180,.12);
+}
+.modal-side-danger  { background: rgba(220,53,69,.04); }
+.modal-side-warning { background: rgba(255,242,8,.12); }
+.modal-side-success { background: rgba(25,135,84,.04); }
+.section-feedback {
+  margin-top: .9rem;
+  padding-top: .9rem;
+  border-top: 1px dashed rgba(47, 57, 180, 0.18);
+}
+.section-feedback-card {
+  background: rgba(47, 57, 180, 0.04);
+  border: 1px solid rgba(47, 57, 180, 0.12);
+  border-radius: .85rem;
+  padding: .75rem .85rem;
+}
+.comparison-report {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+.comparison-copy-card {
+  background: rgba(33, 37, 41, 0.03);
+  border: 1px solid rgba(33, 37, 41, 0.08);
+  border-radius: .75rem;
+  padding: .75rem;
+}
+.comparison-copy-label {
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #6c757d;
+  margin-bottom: .35rem;
+}
 .preserve-lines { white-space: pre-wrap; }
 .proposal-card-success { border-left: 6px solid #198754 !important; }
 .proposal-card-danger  { border-left: 6px solid #dc3545 !important; }
@@ -637,6 +971,14 @@
 .proposal-card-secondary { border-left: 6px solid #6c757d !important; }
 /* Proposal tab pills — keep border color when not active */
 #proposalTabs .nav-link:not(.active) { background: transparent; }
+@media (max-width: 1199px) {
+  .proposal-sidebar-stack {
+    position: static;
+  }
+  .proposal-anchor-list {
+    max-height: none;
+  }
+}
 </style>
 
 <footer class="footer-bar text-center py-3 mt-auto">
@@ -737,6 +1079,127 @@ document.querySelectorAll('.progress-bar[data-sim-width]').forEach(function (bar
   bar.style.width = bar.dataset.simWidth + '%';
 });
 const decisionModal = document.getElementById('decisionModal');
+
+const STOP = new Set([
+  'a','an','the','and','or','of','in','on','for','to','with',
+  'using','based','its','this','are','is','be','as','by','from',
+  'that','which','have','their','system','study','research'
+]);
+
+function simLabelJs(value) {
+  if (value >= 90) return ['Identical', 'danger'];
+  if (value >= 80) return ['Very Similar', 'danger'];
+  if (value >= 75) return ['Similar', 'warning'];
+  if (value >= 55) return ['Moderate', 'warning'];
+  if (value >= 40) return ['Somewhat Related', 'secondary'];
+  return ['Distinct', 'success'];
+}
+
+function scoreBarRow(label, pct) {
+  const numericPct = Number(pct || 0);
+  const barColor = numericPct >= 75 ? (numericPct >= 90 ? 'danger' : 'warning') : 'success';
+  const simInfo = simLabelJs(numericPct);
+  const badgeClass = simInfo[1] === 'danger'
+    ? 'bg-danger-subtle text-danger'
+    : simInfo[1] === 'warning'
+      ? 'bg-warning-subtle text-warning-emphasis'
+      : simInfo[1] === 'secondary'
+        ? 'bg-secondary-subtle text-secondary'
+        : 'bg-success-subtle text-success';
+
+  return `<div class="d-flex align-items-center gap-2 mb-2">
+    <span class="bar-field-name">${label}</span>
+    <div class="progress flex-grow-1" style="height:6px;">
+      <div class="progress-bar bg-${barColor}" style="width:${numericPct}%"></div>
+    </div>
+    <span class="fw-semibold text-${barColor}" style="width:48px;text-align:right;">${numericPct.toFixed(1)}%</span>
+    <span class="badge rounded-pill ${badgeClass}" style="min-width:108px;text-align:center;">${simInfo[0]}</span>
+  </div>`;
+}
+
+function highlightOverlap(textA, textB) {
+  if (!textA && !textB) {
+    return ['<em class="text-muted">Not provided</em>', '<em class="text-muted">Not provided</em>'];
+  }
+  if (!textA) {
+    return ['<em class="text-muted">Not provided</em>', textB];
+  }
+  if (!textB) {
+    return [textA, '<em class="text-muted">Not provided</em>'];
+  }
+
+  const wordsA = new Set(textA.toLowerCase().split(/\W+/).filter(function (word) {
+    return word.length > 3 && !STOP.has(word);
+  }));
+  const wordsB = new Set(textB.toLowerCase().split(/\W+/).filter(function (word) {
+    return word.length > 3 && !STOP.has(word);
+  }));
+  const common = new Set(Array.from(wordsA).filter(function (word) {
+    return wordsB.has(word);
+  }));
+
+  if (!common.size) {
+    return [textA, textB];
+  }
+
+  const pattern = new RegExp('\\b(' + Array.from(common).map(function (word) {
+    return word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('|') + ')\\b', 'gi');
+
+  return [
+    textA.replace(pattern, '<mark class="overlap-highlight">$1</mark>'),
+    textB.replace(pattern, '<mark class="overlap-highlight">$1</mark>')
+  ];
+}
+
+document.addEventListener('click', function (event) {
+  const button = event.target.closest('.comparison-detail-btn');
+  if (!button) {
+    return;
+  }
+
+  const item = JSON.parse(button.dataset.item);
+  const proposedTitle = JSON.parse(button.dataset.proposedTitle || '""');
+  const proposedObjectives = JSON.parse(button.dataset.proposedObjectives || '""');
+  const proposedScope = JSON.parse(button.dataset.proposedScope || '""');
+  const color = item.color || 'secondary';
+
+  const overall = `<div class="d-flex align-items-center gap-2 mt-2 pt-2 border-top">
+    <span class="rc-label">Overall</span>
+    <span class="fw-bold text-${color} fs-6">${Number(item.score || 0).toFixed(1)}%</span>
+    <span class="badge bg-${color}${color === 'warning' ? ' text-dark' : ''} px-3">${item.icon} ${item.label}</span>
+    <span class="badge bg-secondary ms-auto">${item.year || ''}</span>
+  </div>`;
+  document.getElementById('breakdownScoreBars').innerHTML =
+    scoreBarRow('Title', item.title_sim) +
+    scoreBarRow('Objectives', item.obj_sim) +
+    scoreBarRow('Scope', item.scope_sim) +
+    overall;
+
+  const titlePair = highlightOverlap(proposedTitle, item.title || '');
+  const objectivePair = highlightOverlap(proposedObjectives, item.objectives || '');
+  const scopePair = highlightOverlap(proposedScope, item.scope || '');
+
+  document.getElementById('modal-my-title').innerHTML = titlePair[0];
+  document.getElementById('modal-my-objectives').innerHTML = objectivePair[0];
+  document.getElementById('modal-my-scope').innerHTML = scopePair[0];
+  document.getElementById('modal-ex-title').innerHTML = titlePair[1];
+  document.getElementById('modal-ex-objectives').innerHTML = objectivePair[1];
+  document.getElementById('modal-ex-scope').innerHTML = scopePair[1];
+
+  const dept = String(item.department_name || '').split(' – ')[0];
+  const program = item.program_name || '';
+  document.getElementById('modal-meta').textContent = [dept, program, item.year].filter(Boolean).join(' · ');
+
+  const existingCol = document.getElementById('modal-existing-col');
+  existingCol.className = `col-md-6 p-4 modal-side modal-side-${color}`;
+
+  const existingLabel = document.getElementById('modal-existing-label');
+  existingLabel.className = `rc-label mb-3 text-${color === 'success' ? 'success' : color === 'warning' ? 'warning' : 'danger'}`;
+
+  const header = document.getElementById('breakdownModalHeader');
+  header.className = `modal-header bg-${color} bg-opacity-10 border-bottom-0`;
+});
 
 // Recolor proposal tab pills on switch
 document.querySelectorAll('#proposalTabs .nav-link').forEach(function (tab) {

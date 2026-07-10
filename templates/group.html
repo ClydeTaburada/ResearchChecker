@@ -423,6 +423,9 @@
               {% if m.sender_role in ('coordinator','panelist') %}
                 <span class="badge bg-secondary ms-1" style="font-size:.6rem">{{ m.sender_role }}</span>
               {% endif %}
+              {% if m.section_label %}
+                <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size:.6rem">{{ m.section_label }}</span>
+              {% endif %}
               &middot; {{ m.sent_at }}
             </div>
             {{ m.message }}

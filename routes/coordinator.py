@@ -24,6 +24,43 @@ from database.db import (
 from routes.helpers import current_user, require_role
 
 
+def _attach_group_workflow_stats(groups: list[dict]):
+    for group in groups:
+        submissions = [
+            submission for submission in get_submissions_by_group(group["id"])
+            if submission.get("status") != "Draft"
+        ]
+        review_count = sum(1 for submission in submissions if submission.get("status") == "Under Review")
+        approved_count = sum(1 for submission in submissions if submission.get("status") == "Approved")
+        rejected_count = sum(1 for submission in submissions if submission.get("status") == "Rejected")
+        proposal_count = len(submissions)
+        done_count = approved_count + rejected_count
+
+        if review_count > 0:
+            workflow_stage = "review"
+        elif proposal_count > 0 and done_count == proposal_count:
+            workflow_stage = "done"
+        else:
+            workflow_stage = "waiting"
+
+        group["display_name"] = group.get("group_name") or group.get("username") or "Unnamed Group"
+        group["review_count"] = review_count
+        group["approved_count"] = approved_count
+        group["rejected_count"] = rejected_count
+        group["done_count"] = done_count
+        group["proposal_count"] = proposal_count
+        group["workflow_stage"] = workflow_stage
+
+    groups.sort(
+        key=lambda group: (
+            group.get("section_id") is None,
+            group.get("section_id") or 0,
+            0 if group.get("workflow_stage") == "review" else 1 if group.get("workflow_stage") == "waiting" else 2,
+            (group.get("display_name") or "").lower(),
+        )
+    )
+
+
 def register_coordinator_routes(app):
 
     @app.route("/coordinator")
@@ -52,6 +89,7 @@ def register_coordinator_routes(app):
         for g in groups:
             g["sub_count"] = sub_counts.get(g["id"], 0)
             g["panelists"] = panel_map.get(g["id"], [])
+        _attach_group_workflow_stats(groups)
 
         return render_template(
             "coordinator.html",
